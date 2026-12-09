@@ -1,0 +1,32 @@
+{
+  "name": "data-analyzer",
+  "version": "2.0.0",
+  "description": "CFTC weekly positioning data collector - TypeScript on Node.js",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "update": "npm run build && node dist/index.js",
+    "refresh": "npm run build && node dist/index.js --refresh",
+    "fetch": "npm run build && node dist/index.js --fetch-only",
+    "export": "npm run build && node dist/index.js --export-only"
+  },
+  "keywords": [
+    "CFTC",
+    "COT",
+    "positioning",
+    "futures",
+    "typescript"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "adm-zip": "^0.6.1",
+    "exceljs": "^4.4.0"
+  },
+  "devDependencies": {
+    "@types/adm-zip": "^0.5.8",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,0 +1,94 @@
+# MacroEconomy DataAnalyzer
+
+A minimal, reproducible pipeline for **weekly CFTC positioning data**, written in TypeScript on Node.js. It downloads the official CFTC Legacy COT archives, extracts the contracts relevant to commodities and foreign exchange, keeps a rolling two-year window, and exports one Excel workbook per asset category together with a JSON payload ready for a React frontend.
+
+This repository is the baseline macro data layer: no database, no API server, no third-party market-data vendor.
+
+## Data coverage
+
+| Category | Assets | CFTC report |
+| --- | --- | --- |
+| Commodity | gold, silver, copper, WTI crude | Legacy COT (Commercial / Noncommercial) |
+| Forex | EUR/USD, GBP/USD, JPY/USD | Legacy COT (Commercial / Noncommercial) |
+| Stock | *reserved* | no source configured yet |
+| Crypto | *reserved* | no source configured yet |
+
+- **Source**: official CFTC annual archives at `https://www.cftc.gov/files/dea/history/deacot<year>.zip`
+- **Frequency**: weekly (CFTC publishes Friday 15:30 ET, report date is the prior Tuesday)
+- **Window**: approximately the latest two years (about 100 weekly observations per asset)
+- **Fields**: all 129 original columns are preserved verbatim, including `Open Interest (All)`, `Noncommercial Positions-Long/Short (All)`, `Commercial Positions-Long/Short (All)` and trader counts. Two organising keys (`asset`, `date`) are prepended.
+
+## Quick start
+
+```bash
+npm install
+npm run update          # use local cache if present, then rebuild all outputs
+```
+
+To force a network refresh of the annual ZIPs:
+
+```bash
+npm run refresh
+```
+
+Other commands:
+
+| Command | Purpose |
+| --- | --- |
+| `npm run build` | Compile TypeScript into `dist/` |
+| `npm run update` | Build, download/parse, merge, export |
+| `npm run refresh` | Same as `update` but forces archive re-download |
+| `npm run fetch` | Download archives only |
+| `npm run export` | Rebuild workbooks from the local store without network access |
+
+Requires Node.js 18+ and npm. No Python required.
+
+## Project layout
+
+```
+.
+├── index.ts              # pipeline entry point
+├── config.ts             # contract mapping, categories, paths, rolling window
+├── src/
+│   ├── types.ts          # shared types (also importable from a React app)
+│   ├── csv.ts            # RFC 4180 parser for CFTC .txt files
+│   ├── fetch.ts          # download with ZIP validation and cache fallback
+│   ├── parse.ts          # contract filtering and date-window selection
+│   ├── store.ts          # incremental merge keyed by asset + report date
+│   └── export.ts         # per-category workbook and JSON generation
+├── .workbuddy/skills/    # companion WorkBuddy skill (see below)
+├── data/                 # generated locally, ignored by git
+└── output/               # generated locally, ignored by git
+```
+
+## Output format
+
+```
+output/
+  Commodity/
+    commodity.xlsx        # sheets: All, gold, silver, copper, wti
+    commodity.json
+  Forex/
+    forex.xlsx            # sheets: All, eurusd, gbpusd, usdjpy
+    forex.json
+  Stock/.gitkeep
+  Crypto/.gitkeep
+```
+
+- Rows are grouped by asset and sorted by date **descending** (latest first).
+- Plain numeric columns are converted from CFTC's text representation to real numbers so Excel can sort and calculate; values themselves are unchanged.
+- Each `.json` file is a static `CategoryPayload` containing `category`, `updatedAt`, `columns`, `assets`, and `rows`. A React chart view can fetch it directly with no API layer.
+
+## Companion Skill
+
+A project-level WorkBuddy Skill lives in `.workbuddy/skills/macro-data-analyzer/`. It documents the data contract, the update workflow, and the pitfalls (CFTC 403 responses, duplicate weeks, cross-zero percentage changes). See `SKILL.md` in that directory.
+
+## Notes
+
+- CFTC's server intermittently blocks automated downloads. The collector validates the ZIP magic bytes and an internal `.txt` entry, writes to a temporary file, and only replaces the cached archive after validation. A failed refresh keeps the previous valid copy.
+- The store is keyed by `asset|date`; new rows overwrite old ones because CFTC revises past reports.
+- `Stock` and `Crypto` folders exist as placeholders for future data sources.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

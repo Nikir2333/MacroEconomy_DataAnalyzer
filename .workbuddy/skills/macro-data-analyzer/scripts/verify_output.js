@@ -1,0 +1,128 @@
+'use strict';
+
+// Deterministic validator for generated CFTC workbooks and JSON payloads.
+// Run from the repository root:
+//   node .workbuddy/skills/macro-data-analyzer/scripts/verify_output.js
+//
+// Update EXPECTED when assets are added or removed in config.ts.
+
+const fs = require('fs');
+const path = require('path');
+const ExcelJS = require('exceljs');
+
+const EXPECTED = {
+  Commodity: ['copper', 'gold', 'silver', 'wti'],
+  Forex: ['eurusd', 'gbpusd', 'usdjpy'],
+  Stock: [],
+  Crypto: [],
+};
+
+const FILE_NAMES = {
+  Commodity: 'commodity',
+  Forex: 'forex',
+  Stock: 'stock',
+  Crypto: 'crypto',
+};
+
+const failures = [];
+
+function check(condition, message) {
+  if (condition) {
+    console.log(`  PASS  ${message}`);
+  } else {
+    console.log(`  FAIL  ${message}`);
+    failures.push(message);
+  }
+}
+
+function descending(dates) {
+  for (let i = 1; i < dates.length; i += 1) {
+    if (dates[i] > dates[i - 1]) return false;
+  }
+  return true;
+}
+
+async function verifyCategory(category) {
+  const folder = path.join(process.cwd(), 'output', category);
+  const assets = EXPECTED[category];
+  console.log(`\n[${category}]`);
+  check(fs.existsSync(folder), 'output folder exists');
+  if (!fs.existsSync(folder)) return;
+
+  if (assets.length === 0) {
+    check(fs.existsSync(path.join(folder, '.gitkeep')), 'placeholder .gitkeep present');
+    return;
+  }
+
+  const base = FILE_NAMES[category];
+  const xlsx = path.join(folder, `${base}.xlsx`);
+  const json = path.join(folder, `${base}.json`);
+  check(fs.existsSync(xlsx), 'Excel workbook exists');
+  check(fs.existsSync(json), 'JSON payload exists');
+  if (!fs.existsSync(xlsx) || !fs.existsSync(json)) return;
+
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.readFile(xlsx);
+  const sheetNames = wb.worksheets.map((ws) => ws.name);
+  check(sheetNames.includes('All'), 'workbook contains an All sheet');
+  for (const asset of assets) {
+    check(sheetNames.includes(asset), `workbook contains sheet ${asset}`);
+  }
+
+  let totalRows = 0;
+  for (const asset of assets) {
+    const ws = wb.getWorksheet(asset);
+    if (!ws) continue;
+    totalRows += ws.rowCount - 1;
+
+    const dates = [];
+    for (let r = 2; r <= ws.rowCount; r += 1) {
+      const cell = ws.getRow(r).getCell(2).value;
+      dates.push(cell === null || cell === undefined ? '' : String(cell));
+    }
+    check(descending(dates), `${asset} rows sorted by date descending`);
+
+    const header = [];
+    for (let c = 1; c <= ws.columnCount; c += 1) {
+      header.push(String(ws.getRow(1).getCell(c).value || ''));
+    }
+    const oiIndex = header.indexOf('Open Interest (All)') + 1;
+    const oiCell = ws.getRow(2).getCell(oiIndex).value;
+    check(typeof oiCell === 'number', `${asset} open interest stored as number`);
+  }
+
+  const all = wb.getWorksheet('All');
+  check(Boolean(all), 'All worksheet readable');
+  if (all) check(all.rowCount - 1 === totalRows, 'All sheet row count equals sum of asset sheets');
+  check(wb.getWorksheet('All').columnCount === 131, 'workbook has 131 columns');
+
+  const payload = JSON.parse(fs.readFileSync(json, 'utf8'));
+  check(payload.category === category, 'JSON category matches folder');
+  check(payload.rows.length === totalRows, 'JSON row count matches workbook');
+  check(
+    payload.assets.slice().sort().join(',') === assets.slice().sort().join(','),
+    'JSON asset list matches expectation',
+  );
+  const sample = payload.rows[0];
+  check(
+    sample && typeof sample.values['Open Interest (All)'] === 'number',
+    'JSON open interest stored as number',
+  );
+}
+
+async function main() {
+  console.log('Verifying generated CFTC output...');
+  for (const category of Object.keys(EXPECTED)) await verifyCategory(category);
+
+  if (failures.length > 0) {
+    console.error(`\n${failures.length} check(s) failed.`);
+    process.exitCode = 1;
+  } else {
+    console.log('\nAll checks passed.');
+  }
+}
+
+main().catch((err) => {
+  console.error(err instanceof Error ? err.message : String(err));
+  process.exitCode = 1;
+});
