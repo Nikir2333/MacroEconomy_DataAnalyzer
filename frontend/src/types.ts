@@ -1,0 +1,40 @@
+// Browser-side view types. The raw payload shape mirrors `CategoryPayload`
+// from the collector but is declared locally so the frontend stays decoupled.
+
+export type Category = 'Commodity' | 'Forex' | 'Stock' | 'Crypto';
+
+/** One row as delivered by the collector JSON payload. */
+export interface PositionRow {
+  asset: string;
+  date: string;
+  values: Record<string, string | number>;
+}
+
+/** Static JSON file written by the collector beside each workbook. */
+export interface CategoryPayload {
+  category: Category;
+  updatedAt: string;
+  columns: string[];
+  assets: string[];
+  rows: PositionRow[];
+}
+
+/** Sidebar navigation entry for a single asset. */
+export interface AssetView {
+  key: string;
+  label: string;
+  sublabel: string;
+  category: Category;
+}
+
+/** Time span shown on the X axis; exactly one is active at a time. */
+export type RangeKey = '1Y' | '3Y' | '5Y';
+
+/** Definition of one selectable main-chart series. */
+export interface MetricDef {
+  key: string;
+  label: string;
+  color: string;
+  /** Resolve a numeric value for one row (direct column or derived total). */
+  resolve: (values: Record<string, string | number>) => number;
+}

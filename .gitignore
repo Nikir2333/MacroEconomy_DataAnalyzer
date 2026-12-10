@@ -5,6 +5,10 @@ node_modules/
 dist/
 *.tsbuildinfo
 
+# Frontend generated assets
+frontend/dist/
+frontend/public/data/*.json
+
 # Raw source archives (re-downloaded by the collector)
 data/raw/*.zip
 data/raw/*.tmp

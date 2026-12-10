@@ -1,0 +1,97 @@
+// Central configuration for sidebar navigation and the seven main-chart series.
+// Column names are the exact CFTC legacy headers preserved by the collector.
+
+import type { AssetView, Category, MetricDef, RangeKey } from './types';
+
+// FICC top-level tree. Each category maps to a static JSON payload; Stock and
+// Crypto are intentionally empty placeholders until a data source is added.
+export const CATEGORY_ORDER: Category[] = ['Commodity', 'Forex', 'Stock', 'Crypto'];
+
+export const CATEGORY_LABELS: Record<Category, string> = {
+  Commodity: 'Commodity',
+  Forex: 'Forex',
+  Stock: 'Stock',
+  Crypto: 'Crypto',
+};
+
+export const ASSETS: AssetView[] = [
+  { key: 'copper', label: 'Copper', sublabel: 'COPPER - COMEX', category: 'Commodity' },
+  { key: 'gold', label: 'Gold', sublabel: 'GOLD - COMEX', category: 'Commodity' },
+  { key: 'silver', label: 'Silver', sublabel: 'SILVER - COMEX', category: 'Commodity' },
+  { key: 'wti', label: 'WTI Crude', sublabel: 'LIGHT SWEET WTI', category: 'Commodity' },
+  { key: 'eurusd', label: 'Euro', sublabel: 'EURO FX - CME', category: 'Forex' },
+  { key: 'gbpusd', label: 'Sterling', sublabel: 'BRITISH POUND - CME', category: 'Forex' },
+  { key: 'usdjpy', label: 'Yen', sublabel: 'JAPANESE YEN - CME', category: 'Forex' },
+];
+
+// Column helpers: values arrive as strings or numbers; blank cells become 0.
+const num = (values: Record<string, string | number>, key: string): number => {
+  const raw = values[key];
+  if (raw === undefined || raw === null || raw === '') return 0;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const C = {
+  oi: 'Open Interest (All)',
+  ncLong: 'Noncommercial Positions-Long (All)',
+  ncShort: 'Noncommercial Positions-Short (All)',
+  ncSpread: 'Noncommercial Positions-Spreading (All)',
+  cLong: 'Commercial Positions-Long (All)',
+  cShort: 'Commercial Positions-Short (All)',
+};
+
+// The seven selectable series. Three are derived totals: the legacy report has
+// no single "total" column for each trader group, so the parts are summed.
+export const METRICS: MetricDef[] = [
+  {
+    key: 'commercialShort',
+    label: 'Commercial Short',
+    color: '#ef6c6c',
+    resolve: (v) => num(v, C.cShort),
+  },
+  {
+    key: 'commercialLong',
+    label: 'Commercial Long',
+    color: '#2e9e7b',
+    resolve: (v) => num(v, C.cLong),
+  },
+  {
+    key: 'noncommercialLong',
+    label: 'Noncommercial Long',
+    color: '#3b82f6',
+    resolve: (v) => num(v, C.ncLong),
+  },
+  {
+    key: 'noncommercialShort',
+    label: 'Noncommercial Short',
+    color: '#f59e0b',
+    resolve: (v) => num(v, C.ncShort),
+  },
+  {
+    key: 'noncommercialTotal',
+    label: 'Noncommercial Total',
+    color: '#8b5cf6',
+    resolve: (v) => num(v, C.ncLong) + num(v, C.ncShort) + num(v, C.ncSpread),
+  },
+  {
+    key: 'commercialTotal',
+    label: 'Commercial Total',
+    color: '#0ea5e9',
+    resolve: (v) => num(v, C.cLong) + num(v, C.cShort),
+  },
+  {
+    key: 'openInterest',
+    label: 'Open Interest',
+    color: '#334155',
+    resolve: (v) => num(v, C.oi),
+  },
+];
+
+export const DEFAULT_METRICS = ['commercialShort', 'commercialLong', 'noncommercialLong', 'noncommercialShort'];
+
+export const RANGES: Array<{ key: RangeKey; label: string; years: number }> = [
+  { key: '1Y', label: '1 Year', years: 1 },
+  { key: '3Y', label: '3 Years', years: 3 },
+  { key: '5Y', label: '5 Years', years: 5 },
+];

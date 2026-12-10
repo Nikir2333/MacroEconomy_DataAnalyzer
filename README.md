@@ -1,8 +1,8 @@
 # MacroEconomy DataAnalyzer
 
-A minimal, reproducible pipeline for **weekly CFTC positioning data**, written in TypeScript on Node.js. It downloads the official CFTC Legacy COT archives, extracts the contracts relevant to commodities and foreign exchange, keeps a rolling two-year window, and exports one Excel workbook per asset category together with a JSON payload ready for a React frontend.
+A minimal, reproducible pipeline for **weekly CFTC positioning data**, written in TypeScript on Node.js. It downloads the official CFTC Legacy COT archives, extracts the contracts relevant to commodities and foreign exchange, keeps a rolling five-year window, and exports one Excel workbook per asset category together with a JSON payload consumed by the bundled React frontend.
 
-This repository is the baseline macro data layer: no database, no API server, no third-party market-data vendor.
+This repository is the baseline macro data layer plus a static chart frontend: no database, no API server, no third-party market-data vendor.
 
 ## Data coverage
 
@@ -58,9 +58,42 @@ Requires Node.js 18+ and npm. No Python required.
 │   ├── store.ts          # incremental merge keyed by asset + report date
 │   └── export.ts         # per-category workbook and JSON generation
 ├── .workbuddy/skills/    # companion WorkBuddy skill (see below)
+├── frontend/             # React 18 + TypeScript + Vite chart view
+│   ├── src/
+│   │   ├── config.ts     # FICC asset tree and the seven chart series
+│   │   ├── api/payload.ts# static JSON loader (no API layer)
+│   │   ├── components/   # sidebar + ECharts positioning chart
+│   │   └── pages/        # per-asset page
+│   └── scripts/sync-data.mjs # copies output/*.json into public/data
 ├── data/                 # generated locally, ignored by git
 └── output/               # generated locally, ignored by git
 ```
+
+## Frontend
+
+The chart view is a separate Vite app under `frontend/`. It reads the collector's JSON payloads as static files after `sync-data.mjs` copies them into `frontend/public/data/`.
+
+```bash
+cd frontend
+npm install
+npm run dev        # http://127.0.0.1:5173
+```
+
+Layout and behaviour:
+
+- **Sidebar**: FICC root -> Commodity / Forex / Stock / Crypto -> asset links. Stock and Crypto render an empty state until a source is configured.
+- **One page per asset** routed by hash URL (e.g. `#/Commodity/copper`), so the build deploys as plain static files with no rewrite rules.
+- **Main chart**: a full weekly line chart. The X axis is a real time axis with a mutually exclusive **1Y / 3Y / 5Y** window, anchored on the latest report date. Seven selectable primary series — Commercial Short/Long, Noncommercial Short/Long, Noncommercial Total, Commercial Total, Open Interest — are toggled by checkboxes. The two "total" series are derived by summing their parts; ECharts auto-scales the Y axis to the visible series.
+- **Lower panel**: reserved for a future daily/weekly K-line view (Lightweight Charts) and statistical sub-charts, kept separate from the positioning chart.
+
+| Command | Purpose |
+| --- | --- |
+| `npm run sync` | Copy `output/*/*.json` into `public/data` |
+| `npm run dev` | Dev server (runs sync first) |
+| `npm run typecheck` | TypeScript check only |
+| `npm run build` | Typecheck + production build into `frontend/dist` |
+
+ECharts is imported through `echarts/core` with only the line chart and required components registered, keeping the bundle moderate.
 
 ## Output format
 
