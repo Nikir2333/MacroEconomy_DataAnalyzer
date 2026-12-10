@@ -21,6 +21,17 @@ This repository is the baseline macro data layer plus a static chart frontend: n
 
 ## Quick start
 
+This repository contains **two separate npm projects**, each with its own `package.json`:
+
+| Directory | Role | Start command |
+| --- | --- | --- |
+| repo root (`DataAnalyzer/`) | Node/TS data collector | `npm run update` |
+| `frontend/` | React chart view | `npm run dev` |
+
+> **Important:** there is **no `dev` script at the repo root**. Running `npm run dev` in `D:\Developer\DataAnalyzer` fails with `Missing script: dev`. The dev server must be started from inside `frontend/`.
+
+### Stage 1 — generate the data (repo root)
+
 ```bash
 npm install
 npm run update          # use local cache if present, then rebuild all outputs
@@ -32,7 +43,7 @@ To force a network refresh of the annual ZIPs:
 npm run refresh
 ```
 
-Other commands:
+Other collector commands:
 
 | Command | Purpose |
 | --- | --- |
@@ -41,6 +52,16 @@ Other commands:
 | `npm run refresh` | Same as `update` but forces archive re-download |
 | `npm run fetch` | Download archives only |
 | `npm run export` | Rebuild workbooks from the local store without network access |
+
+### Stage 2 — start the chart view (`frontend/`)
+
+```bash
+cd frontend
+npm install
+npm run dev             # http://127.0.0.1:5173
+```
+
+**Prerequisite:** Stage 1 must have produced `output/*/*.json` at least once. `npm run dev` only copies those files into `frontend/public/data/`; it does not download or parse CFTC data. On a fresh clone, skip Stage 1 and the payloads will be missing — sync prints `[skip]` for each category and the page shows `payload not found`. Once the JSON exists, `npm run dev` alone is enough for every later session.
 
 Requires Node.js 18+ and npm. No Python required.
 
@@ -71,13 +92,7 @@ Requires Node.js 18+ and npm. No Python required.
 
 ## Frontend
 
-The chart view is a separate Vite app under `frontend/`. It reads the collector's JSON payloads as static files after `sync-data.mjs` copies them into `frontend/public/data/`.
-
-```bash
-cd frontend
-npm install
-npm run dev        # http://127.0.0.1:5173
-```
+The chart view is a separate Vite app under `frontend/` (see **Stage 2** above to start it). It reads the collector's JSON payloads as static files after `sync-data.mjs` copies them into `frontend/public/data/`.
 
 Layout and behaviour:
 
