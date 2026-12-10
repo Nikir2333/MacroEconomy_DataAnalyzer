@@ -12,7 +12,7 @@ const ExcelJS = require('exceljs');
 
 const EXPECTED = {
   Commodity: ['copper', 'gold', 'silver', 'wti'],
-  Forex: ['eurusd', 'gbpusd', 'usdjpy'],
+  Forex: ['audusd', 'eurusd', 'gbpusd', 'nzdusd', 'usd', 'usdcad', 'usdjpy'],
   Stock: [],
   Crypto: [],
 };

@@ -22,16 +22,22 @@ Values below must match `Market and Exchange Names` verbatim.
 | silver | Commodity | `SILVER - COMMODITY EXCHANGE INC.` |
 | copper | Commodity | `COPPER- #1 - COMMODITY EXCHANGE INC.` |
 | wti | Commodity | `CRUDE OIL, LIGHT SWEET-WTI - ICE FUTURES EUROPE` |
+| usd | Forex | `USD INDEX - ICE FUTURES U.S.` |
 | eurusd | Forex | `EURO FX - CHICAGO MERCANTILE EXCHANGE` |
 | gbpusd | Forex | `BRITISH POUND - CHICAGO MERCANTILE EXCHANGE` |
 | usdjpy | Forex | `JAPANESE YEN - CHICAGO MERCANTILE EXCHANGE` |
+| audusd | Forex | `AUSTRALIAN DOLLAR - CHICAGO MERCANTILE EXCHANGE` |
+| nzdusd | Forex | `NZ DOLLAR - CHICAGO MERCANTILE EXCHANGE` |
+| usdcad | Forex | `CANADIAN DOLLAR - CHICAGO MERCANTILE EXCHANGE` |
 
-Historical aliases (CFTC renamed both contracts in February 2022, effective 2022-02-08):
+Historical aliases (CFTC renamed four contracts in February 2022, effective 2022-02-08):
 
 | Legacy contract name | Maps to asset |
 | --- | --- |
 | `COPPER-GRADE #1 - COMMODITY EXCHANGE INC.` | copper |
 | `BRITISH POUND STERLING - CHICAGO MERCANTILE EXCHANGE` | gbpusd |
+| `NEW ZEALAND DOLLAR - CHICAGO MERCANTILE EXCHANGE` | nzdusd |
+| `U.S. DOLLAR INDEX - ICE FUTURES U.S.` | usd |
 
 Without these aliases the 2021 archive and early 2022 weeks are silently skipped.
 

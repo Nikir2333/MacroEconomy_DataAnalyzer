@@ -9,15 +9,15 @@ This repository is the baseline macro data layer plus a static chart frontend: n
 | Category | Assets | CFTC report |
 | --- | --- | --- |
 | Commodity | gold, silver, copper, WTI crude | Legacy COT (Commercial / Noncommercial) |
-| Forex | EUR/USD, GBP/USD, JPY/USD | Legacy COT (Commercial / Noncommercial) |
+| Forex | USD, EUR, GBP, JPY, NZD, AUD, CAD | Legacy COT (Commercial / Noncommercial) |
 | Stock | *reserved* | no source configured yet |
 | Crypto | *reserved* | no source configured yet |
 
 - **Source**: official CFTC annual archives at `https://www.cftc.gov/files/dea/history/deacot<year>.zip`
 - **Frequency**: weekly (CFTC publishes Friday 15:30 ET, report date is the prior Tuesday)
 - **Window**: five rolling years (264 weekly observations per asset, 2021-11-16 onward as of this build). Six archives are scanned — the current year plus the previous five — so the cutoff never starves the earliest year.
+- **Contract renames**: CFTC renamed copper, GBP futures, NZD futures and the USD index in February 2022. Historical aliases are mapped in `config.ts` so the earlier weeks are not lost.
 - **Fields**: all 129 original columns are preserved verbatim, including `Open Interest (All)`, `Noncommercial Positions-Long/Short (All)`, `Commercial Positions-Long/Short (All)` and trader counts. Two organising keys (`asset`, `date`) are prepended.
-- **Contract renames**: CFTC renamed copper and GBP futures in February 2022. Historical aliases are mapped in `config.ts` so the earlier weeks are not lost.
 
 ## Quick start
 
@@ -96,7 +96,7 @@ The chart view is a separate Vite app under `frontend/` (see **Stage 2** above t
 
 Layout and behaviour:
 
-- **Sidebar**: FICC root -> Commodity / Forex / Stock / Crypto -> asset links. Stock and Crypto render an empty state until a source is configured.
+- **Sidebar**: FICC root -> Commodity / Forex / Stock / Crypto -> asset links. FX links use trading codes (USD, EUR, GBP, JPY, NZD, AUD, CAD) with the CFTC contract name as a sublabel. Stock and Crypto render an empty state until a source is configured.
 - **One page per asset** routed by hash URL (e.g. `#/Commodity/copper`), so the build deploys as plain static files with no rewrite rules.
 - **Main chart**: a full weekly line chart. The X axis is a real time axis with a mutually exclusive **1Y / 3Y / 5Y** window, anchored on the latest report date. Seven selectable primary series — Commercial Short/Long, Noncommercial Short/Long, Noncommercial Total, Commercial Total, Open Interest — are toggled by checkboxes. The two "total" series are derived by summing their parts; ECharts auto-scales the Y axis to the visible series.
 - **Lower panel**: reserved for a future daily/weekly K-line view (Lightweight Charts) and statistical sub-charts, kept separate from the positioning chart.
@@ -118,7 +118,7 @@ output/
     commodity.xlsx        # sheets: All, gold, silver, copper, wti (264 rows each)
     commodity.json
   Forex/
-    forex.xlsx            # sheets: All, eurusd, gbpusd, usdjpy (264 rows each)
+    forex.xlsx            # sheets: All, usd, eurusd, gbpusd, usdjpy, nzdusd, audusd, usdcad (264 rows each)
     forex.json
   Stock/.gitkeep
   Crypto/.gitkeep

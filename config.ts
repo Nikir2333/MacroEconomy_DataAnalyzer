@@ -91,6 +91,12 @@ const ASSETS: AssetMeta[] = [
     sheetName: 'wti',
   },
   {
+    key: 'usd',
+    contractName: 'USD INDEX - ICE FUTURES U.S.',
+    category: 'Forex',
+    sheetName: 'usd',
+  },
+  {
     key: 'eurusd',
     contractName: 'EURO FX - CHICAGO MERCANTILE EXCHANGE',
     category: 'Forex',
@@ -108,6 +114,24 @@ const ASSETS: AssetMeta[] = [
     category: 'Forex',
     sheetName: 'usdjpy',
   },
+  {
+    key: 'audusd',
+    contractName: 'AUSTRALIAN DOLLAR - CHICAGO MERCANTILE EXCHANGE',
+    category: 'Forex',
+    sheetName: 'audusd',
+  },
+  {
+    key: 'nzdusd',
+    contractName: 'NZ DOLLAR - CHICAGO MERCANTILE EXCHANGE',
+    category: 'Forex',
+    sheetName: 'nzdusd',
+  },
+  {
+    key: 'usdcad',
+    contractName: 'CANADIAN DOLLAR - CHICAGO MERCANTILE EXCHANGE',
+    category: 'Forex',
+    sheetName: 'usdcad',
+  },
 ];
 
 // Reverse lookup: exact CFTC contract name -> short asset key.
@@ -120,6 +144,10 @@ const CONTRACTS: Record<string, string> = Object.fromEntries(
 const CONTRACT_ALIASES: Record<string, string> = {
   'COPPER-GRADE #1 - COMMODITY EXCHANGE INC.': 'copper',
   'BRITISH POUND STERLING - CHICAGO MERCANTILE EXCHANGE': 'gbpusd',
+  // CFTC shortened this name on 2022-02-08; keep the earlier weeks reachable.
+  'NEW ZEALAND DOLLAR - CHICAGO MERCANTILE EXCHANGE': 'nzdusd',
+  // The US dollar index was renamed on 2022-02-08 as well.
+  'U.S. DOLLAR INDEX - ICE FUTURES U.S.': 'usd',
 };
 
 // Combine current names and historical aliases into one lookup table.

@@ -14,14 +14,19 @@ export const CATEGORY_LABELS: Record<Category, string> = {
   Crypto: 'Crypto',
 };
 
+// FX labels are the FICC trading codes rather than currency English names.
 export const ASSETS: AssetView[] = [
   { key: 'copper', label: 'Copper', sublabel: 'COPPER - COMEX', category: 'Commodity' },
   { key: 'gold', label: 'Gold', sublabel: 'GOLD - COMEX', category: 'Commodity' },
   { key: 'silver', label: 'Silver', sublabel: 'SILVER - COMEX', category: 'Commodity' },
   { key: 'wti', label: 'WTI Crude', sublabel: 'LIGHT SWEET WTI', category: 'Commodity' },
-  { key: 'eurusd', label: 'Euro', sublabel: 'EURO FX - CME', category: 'Forex' },
-  { key: 'gbpusd', label: 'Sterling', sublabel: 'BRITISH POUND - CME', category: 'Forex' },
-  { key: 'usdjpy', label: 'Yen', sublabel: 'JAPANESE YEN - CME', category: 'Forex' },
+  { key: 'usd', label: 'USD', sublabel: 'USD INDEX - ICE', category: 'Forex' },
+  { key: 'eurusd', label: 'EUR', sublabel: 'EURO FX - CME', category: 'Forex' },
+  { key: 'gbpusd', label: 'GBP', sublabel: 'BRITISH POUND - CME', category: 'Forex' },
+  { key: 'usdjpy', label: 'JPY', sublabel: 'JAPANESE YEN - CME', category: 'Forex' },
+  { key: 'nzdusd', label: 'NZD', sublabel: 'NZ DOLLAR - CME', category: 'Forex' },
+  { key: 'audusd', label: 'AUD', sublabel: 'AUSTRALIAN DOLLAR - CME', category: 'Forex' },
+  { key: 'usdcad', label: 'CAD', sublabel: 'CANADIAN DOLLAR - CME', category: 'Forex' },
 ];
 
 // Column helpers: values arrive as strings or numbers; blank cells become 0.

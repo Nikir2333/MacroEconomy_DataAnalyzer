@@ -8,7 +8,7 @@ agent_created: true
 
 ## Overview
 
-Maintain the weekly CFTC positioning pipeline in the `MacroEconomy_DataAnalyzer` repository. The collector is TypeScript running on Node.js. It downloads official CFTC Legacy COT annual ZIPs, filters a small set of commodity and FX contracts, keeps a rolling two-year window, and writes one Excel workbook plus one static JSON payload per category.
+Maintain the weekly CFTC positioning pipeline in the `MacroEconomy_DataAnalyzer` repository. The collector is TypeScript running on Node.js. It downloads official CFTC Legacy COT annual ZIPs, filters a small set of commodity and FX contracts, keeps a rolling five-year window, and writes one Excel workbook plus one static JSON payload per category.
 
 ## When to Use This Skill
 
@@ -77,7 +77,7 @@ Use `payload.rows`, where each row contains `asset`, `date`, and a `values` obje
 - Treat the raw CFTC columns as immutable; only `asset` and `date` are added.
 - Store records are keyed by `asset|date`; incoming rows overwrite older ones because CFTC revises past weeks.
 - Keep the rolling window defined by `WINDOW_DAYS` (five years); do not backfill decades of history unless explicitly requested.
-- When a contract is renamed by CFTC, add the old `Market and Exchange Names` value to `CONTRACT_ALIASES` in `config.ts`. Two contracts were renamed in February 2022; without the aliases a five-year window silently loses twelve weeks.
+- When a contract is renamed by CFTC, add the old `Market and Exchange Names` value to `CONTRACT_ALIASES` in `config.ts`. Four contracts were renamed in February 2022 (copper, GBP, NZD, USD index); without the aliases a five-year window silently loses twelve weeks for each. To find renames, scan all six archives for keyword variants (for example `NEW ZEALAND DOLLAR` versus `NZ DOLLAR`) and compare per-name date ranges — a name that stops in early 2022 is a rename signal, not a data gap.
 - Preserve date-descending order inside every sheet.
 - Convert plain numeric strings to numbers for Excel and JSON, but never alter their values.
 
