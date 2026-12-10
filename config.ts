@@ -20,16 +20,24 @@ const DATA_DIR = path.join(ROOT, 'data');
 const RAW_DIR = path.join(DATA_DIR, 'raw');
 const OUTPUT_DIR = path.join(ROOT, 'output');
 
-// Rolling window: keep roughly the latest two years of weekly reports.
-const WINDOW_DAYS = 2 * 365 + 30;
+// Rolling window: keep roughly the latest five years of weekly reports.
+// The 30-day margin ensures a full five calendar years survive the cutoff.
+const WINDOW_YEARS = 5;
+const WINDOW_DAYS = WINDOW_YEARS * 365 + 30;
 
 const CFTC_BASE = 'https://www.cftc.gov/files/dea/history/';
 
 // Legacy COT report: the only report family with Commercial / Noncommercial
 // classification. One archive per year; the current-year file grows weekly.
+// Cover WINDOW_YEARS past years plus the current year so the cutoff never
+// starves the earliest year of data.
 const LEGACY_FILES: string[] = (() => {
   const thisYear = new Date().getUTCFullYear();
-  return [`deacot${thisYear - 1}.zip`, `deacot${thisYear}.zip`];
+  const files: string[] = [];
+  for (let offset = WINDOW_YEARS; offset >= 0; offset -= 1) {
+    files.push(`deacot${thisYear - offset}.zip`);
+  }
+  return files;
 })();
 
 // Column names inside the legacy annual .txt file.
@@ -107,6 +115,16 @@ const CONTRACTS: Record<string, string> = Object.fromEntries(
   ASSETS.map((asset) => [asset.contractName, asset.key]),
 );
 
+// CFTC renamed two contracts in February 2022. Keep the legacy names so a
+// five-year window does not silently lose the earlier weeks of those assets.
+const CONTRACT_ALIASES: Record<string, string> = {
+  'COPPER-GRADE #1 - COMMODITY EXCHANGE INC.': 'copper',
+  'BRITISH POUND STERLING - CHICAGO MERCANTILE EXCHANGE': 'gbpusd',
+};
+
+// Combine current names and historical aliases into one lookup table.
+const NAME_TO_ASSET: Record<string, string> = { ...CONTRACTS, ...CONTRACT_ALIASES };
+
 // Asset key -> metadata, used by the exporter to group rows into workbooks.
 const ASSET_META: Record<string, AssetMeta> = Object.fromEntries(
   ASSETS.map((asset) => [asset.key, asset]),
@@ -125,7 +143,10 @@ export {
   CATEGORIES,
   CATEGORY_FILES,
   CATEGORY_JSON_FILES,
+  WINDOW_YEARS,
   ASSETS,
   ASSET_META,
   CONTRACTS,
+  CONTRACT_ALIASES,
+  NAME_TO_ASSET,
 };

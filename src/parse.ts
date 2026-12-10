@@ -4,7 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import AdmZip from 'adm-zip';
 import {
-  RAW_DIR, LEGACY_FILES, WINDOW_DAYS, DATE_COL, NAME_COL, CONTRACTS,
+  RAW_DIR, LEGACY_FILES, WINDOW_DAYS, DATE_COL, NAME_COL, NAME_TO_ASSET,
 } from '../config';
 import { parse } from './csv';
 import { ParseResult, PositionRecord } from './types';
@@ -37,7 +37,7 @@ export function parseAll(): ParseResult {
 
     for (const row of parsed.rows) {
       const contract = row[NAME_COL];
-      const asset = CONTRACTS[contract];
+      const asset = NAME_TO_ASSET[contract];
       if (!asset) continue;
 
       const date = (row[DATE_COL] || '').slice(0, 10);

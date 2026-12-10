@@ -26,6 +26,15 @@ Values below must match `Market and Exchange Names` verbatim.
 | gbpusd | Forex | `BRITISH POUND - CHICAGO MERCANTILE EXCHANGE` |
 | usdjpy | Forex | `JAPANESE YEN - CHICAGO MERCANTILE EXCHANGE` |
 
+Historical aliases (CFTC renamed both contracts in February 2022, effective 2022-02-08):
+
+| Legacy contract name | Maps to asset |
+| --- | --- |
+| `COPPER-GRADE #1 - COMMODITY EXCHANGE INC.` | copper |
+| `BRITISH POUND STERLING - CHICAGO MERCANTILE EXCHANGE` | gbpusd |
+
+Without these aliases the 2021 archive and early 2022 weeks are silently skipped.
+
 Date column: `As of Date in Form YYYY-MM-DD`.
 
 ## Column groups
@@ -76,5 +85,5 @@ Fetch it directly from the served `output/` directory. No API or database is inv
 ## Storage and window
 
 - Local store: `data/positions-store.json`, keyed by `asset|date`.
-- Rolling window: `WINDOW_DAYS = 2 * 365 + 30`, roughly 100 weekly rows per asset.
+- Rolling window: `WINDOW_DAYS = 5 * 365 + 30`, roughly 264 weekly rows per asset. Six annual archives (current year plus previous five) are scanned.
 - Generated data and archives are gitignored; they are reproducible via `npm run update`.

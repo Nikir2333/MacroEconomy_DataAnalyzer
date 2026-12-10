@@ -15,8 +15,9 @@ This repository is the baseline macro data layer: no database, no API server, no
 
 - **Source**: official CFTC annual archives at `https://www.cftc.gov/files/dea/history/deacot<year>.zip`
 - **Frequency**: weekly (CFTC publishes Friday 15:30 ET, report date is the prior Tuesday)
-- **Window**: approximately the latest two years (about 100 weekly observations per asset)
+- **Window**: five rolling years (264 weekly observations per asset, 2021-11-16 onward as of this build). Six archives are scanned — the current year plus the previous five — so the cutoff never starves the earliest year.
 - **Fields**: all 129 original columns are preserved verbatim, including `Open Interest (All)`, `Noncommercial Positions-Long/Short (All)`, `Commercial Positions-Long/Short (All)` and trader counts. Two organising keys (`asset`, `date`) are prepended.
+- **Contract renames**: CFTC renamed copper and GBP futures in February 2022. Historical aliases are mapped in `config.ts` so the earlier weeks are not lost.
 
 ## Quick start
 
@@ -66,10 +67,10 @@ Requires Node.js 18+ and npm. No Python required.
 ```
 output/
   Commodity/
-    commodity.xlsx        # sheets: All, gold, silver, copper, wti
+    commodity.xlsx        # sheets: All, gold, silver, copper, wti (264 rows each)
     commodity.json
   Forex/
-    forex.xlsx            # sheets: All, eurusd, gbpusd, usdjpy
+    forex.xlsx            # sheets: All, eurusd, gbpusd, usdjpy (264 rows each)
     forex.json
   Stock/.gitkeep
   Crypto/.gitkeep

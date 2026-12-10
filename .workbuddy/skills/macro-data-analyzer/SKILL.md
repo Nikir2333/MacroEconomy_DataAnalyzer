@@ -76,7 +76,8 @@ Use `payload.rows`, where each row contains `asset`, `date`, and a `values` obje
 
 - Treat the raw CFTC columns as immutable; only `asset` and `date` are added.
 - Store records are keyed by `asset|date`; incoming rows overwrite older ones because CFTC revises past weeks.
-- Keep the rolling window defined by `WINDOW_DAYS`; do not backfill decades of history unless explicitly requested.
+- Keep the rolling window defined by `WINDOW_DAYS` (five years); do not backfill decades of history unless explicitly requested.
+- When a contract is renamed by CFTC, add the old `Market and Exchange Names` value to `CONTRACT_ALIASES` in `config.ts`. Two contracts were renamed in February 2022; without the aliases a five-year window silently loses twelve weeks.
 - Preserve date-descending order inside every sheet.
 - Convert plain numeric strings to numbers for Excel and JSON, but never alter their values.
 
