@@ -3,14 +3,14 @@
 // server-side rewrite rules.
 
 import { Navigate, Route, Routes } from 'react-router-dom';
-import Sidebar from './components/Sidebar';
-import AssetPage from './pages/AssetPage';
+import Sidebar from '@/components/Sidebar';
+import AssetPage from '@/pages/AssetPage';
 
 export default function App() {
   return (
-    <div className="app">
+    <div className="flex min-h-screen bg-muted/30 text-foreground">
       <Sidebar />
-      <main className="main">
+      <main className="min-w-0 flex-1 p-6 lg:p-8">
         <Routes>
           <Route path="/" element={<Navigate to="/Commodity/copper" replace />} />
           <Route path="/:category/:asset" element={<AssetPage />} />

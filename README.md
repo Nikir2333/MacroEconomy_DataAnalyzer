@@ -19,6 +19,17 @@ This repository is the baseline macro data layer plus a static chart frontend: n
 - **Contract renames**: CFTC renamed copper, GBP futures, NZD futures and the USD index in February 2022. Historical aliases are mapped in `config.ts` so the earlier weeks are not lost.
 - **Fields**: all 129 original columns are preserved verbatim, including `Open Interest (All)`, `Noncommercial Positions-Long/Short (All)`, `Commercial Positions-Long/Short (All)` and trader counts. Two organising keys (`asset`, `date`) are prepended.
 
+## Weekly price data
+
+The lower chart panel uses a **separate** weekly OHLC pipeline. It never adds columns to the CFTC workbooks.
+
+- **Assets**: the same 11 Commodity/Forex keys as the positioning data.
+- **Source**: Eastmoney weekly K-line (`klt=102`) is primary; Sina daily bars are aggregated into weekly bars as a fallback. The USD index has no working Sina fallback and uses Eastmoney only.
+- **Window**: five years ending on the latest **completed** Friday. A Friday bar is only included from the following Saturday onward, so an in-progress week never leaks into the output.
+- **Fields**: `asset`, `date`, `open`, `high`, `low`, `close`. `date` is the week-ending Friday; holiday weeks whose last trading day was Thursday are normalised to the Friday key.
+- **Files**: `output/Commodity/commodity_prices.xlsx` and `output/Forex/forex_prices.xlsx`, with matching `*_prices.json` payloads for a future chart view. Stock/Crypto remain placeholders.
+- **Schedule**: intended to run every weekend together with the CFTC refresh.
+
 ## Quick start
 
 This repository contains **two separate npm projects**, each with its own `package.json`:
@@ -52,6 +63,9 @@ Other collector commands:
 | `npm run refresh` | Same as `update` but forces archive re-download |
 | `npm run fetch` | Download archives only |
 | `npm run export` | Rebuild workbooks from the local store without network access |
+| `npm run prices` | Fetch weekly OHLC and export the separate price workbooks |
+| `npm run prices:export` | Rebuild price workbooks from the local price store |
+| `npm run all` | Run the CFTC update and the weekly price update in sequence |
 
 ### Stage 2 — start the chart view (`frontend/`)
 
@@ -69,22 +83,30 @@ Requires Node.js 18+ and npm. No Python required.
 
 ```
 .
-├── index.ts              # pipeline entry point
-├── config.ts             # contract mapping, categories, paths, rolling window
+├── index.ts              # CFTC pipeline entry point
+├── prices.ts             # weekly OHLC pipeline entry point
+├── config.ts             # contract mapping, price symbols, categories, paths
 ├── src/
 │   ├── types.ts          # shared types (also importable from a React app)
 │   ├── csv.ts            # RFC 4180 parser for CFTC .txt files
-│   ├── fetch.ts          # download with ZIP validation and cache fallback
+│   ├── fetch.ts          # CFTC download with ZIP validation and cache fallback
 │   ├── parse.ts          # contract filtering and date-window selection
-│   ├── store.ts          # incremental merge keyed by asset + report date
-│   └── export.ts         # per-category workbook and JSON generation
+│   ├── store.ts          # CFTC incremental merge keyed by asset + report date
+│   ├── export.ts         # CFTC workbook and JSON generation
+│   ├── price-fetch.ts    # Eastmoney/Sina weekly OHLC retrieval
+│   ├── price-time.ts     # week-ending Friday helpers
+│   ├── price-store.ts    # OHLC merge and five-year pruning
+│   └── price-export.ts   # separate price workbook and JSON generation
 ├── .workbuddy/skills/    # companion WorkBuddy skill (see below)
-├── frontend/             # React 18 + TypeScript + Vite chart view
+├── frontend/             # React 18 + TypeScript + Vite + shadcn/ui chart view
 │   ├── src/
 │   │   ├── config.ts     # FICC asset tree and the seven chart series
 │   │   ├── api/payload.ts# static JSON loader (no API layer)
-│   │   ├── components/   # sidebar + ECharts positioning chart
+│   │   ├── components/   # shadcn-based sidebar + ECharts positioning chart
+│   │   │   └── ui/       # shadcn/ui primitives
+│   │   ├── lib/utils.ts  # cn() class merger
 │   │   └── pages/        # per-asset page
+│   ├── components.json   # shadcn CLI config
 │   └── scripts/sync-data.mjs # copies output/*.json into public/data
 ├── data/                 # generated locally, ignored by git
 └── output/               # generated locally, ignored by git
@@ -92,14 +114,14 @@ Requires Node.js 18+ and npm. No Python required.
 
 ## Frontend
 
-The chart view is a separate Vite app under `frontend/` (see **Stage 2** above to start it). It reads the collector's JSON payloads as static files after `sync-data.mjs` copies them into `frontend/public/data/`.
+The chart view is a separate Vite app under `frontend/` (see **Stage 2** above to start it). It reads the collector's JSON payloads as static files after `sync-data.mjs` copies them into `frontend/public/data/`. The UI uses **shadcn/ui** primitives (New York style, slate base) with Tailwind CSS; components can be extended with `npx shadcn@latest add <component>` from `frontend/`.
 
 Layout and behaviour:
 
-- **Sidebar**: FICC root -> Commodity / Forex / Stock / Crypto -> asset links. FX links use trading codes (USD, EUR, GBP, JPY, NZD, AUD, CAD) with the CFTC contract name as a sublabel. Stock and Crypto render an empty state until a source is configured.
+- **Sidebar**: shadcn `Badge`/`Button`/`ScrollArea`/`Separator` composition. FICC root -> Commodity / Forex / Stock / Crypto -> asset links. Each category header collapses independently. FX links use trading codes (USD, EUR, GBP, JPY, NZD, AUD, CAD) with the CFTC contract name as a sublabel. Stock and Crypto render an empty state until a source is configured.
 - **One page per asset** routed by hash URL (e.g. `#/Commodity/copper`), so the build deploys as plain static files with no rewrite rules.
-- **Main chart**: a full weekly line chart. The X axis is a real time axis with a mutually exclusive **1Y / 3Y / 5Y** window, anchored on the latest report date. Seven selectable primary series — Commercial Short/Long, Noncommercial Short/Long, Noncommercial Total, Commercial Total, Open Interest — are toggled by checkboxes. The two "total" series are derived by summing their parts; ECharts auto-scales the Y axis to the visible series.
-- **Lower panel**: reserved for a future daily/weekly K-line view (Lightweight Charts) and statistical sub-charts, kept separate from the positioning chart.
+- **Main chart**: wrapped in a shadcn `Card`; a full weekly ECharts line chart. The X axis is a real time axis with a mutually exclusive **1Y / 3Y / 5Y** window (`ToggleGroup`), anchored on the latest report date. Seven selectable primary series — Commercial Short/Long, Noncommercial Short/Long, Noncommercial Total, Commercial Total, Open Interest — are toggled by shadcn `Checkbox` + `Label`. The two "total" series are derived by summing their parts; ECharts auto-scales the Y axis to the visible series.
+- **Lower panel**: a dashed shadcn `Card`, reserved for a future weekly OHLC/K-line view and statistical sub-charts, kept separate from the positioning chart.
 
 | Command | Purpose |
 | --- | --- |
@@ -115,11 +137,15 @@ ECharts is imported through `echarts/core` with only the line chart and required
 ```
 output/
   Commodity/
-    commodity.xlsx        # sheets: All, gold, silver, copper, wti (264 rows each)
+    commodity.xlsx         # CFTC: All, gold, silver, copper, wti (264 rows each)
     commodity.json
+    commodity_prices.xlsx  # OHLC: All, gold, silver, copper, wti (262 rows each)
+    commodity_prices.json
   Forex/
-    forex.xlsx            # sheets: All, usd, eurusd, gbpusd, usdjpy, nzdusd, audusd, usdcad (264 rows each)
+    forex.xlsx             # CFTC: All, usd, eurusd, gbpusd, usdjpy, nzdusd, audusd, usdcad
     forex.json
+    forex_prices.xlsx      # OHLC: same asset sheets
+    forex_prices.json
   Stock/.gitkeep
   Crypto/.gitkeep
 ```
@@ -130,7 +156,7 @@ output/
 
 ## Companion Skill
 
-A project-level WorkBuddy Skill lives in `.workbuddy/skills/macro-data-analyzer/`. It documents the data contract, the update workflow, and the pitfalls (CFTC 403 responses, duplicate weeks, cross-zero percentage changes). See `SKILL.md` in that directory.
+A project-level WorkBuddy Skill lives in `.workbuddy/skills/macro-data-analyzer/`. It documents both data contracts, the update workflows, and the pitfalls (CFTC 403 responses, duplicate weeks, holiday-shortened price weeks, cross-zero percentage changes). See `SKILL.md` in that directory.
 
 ## Notes
 

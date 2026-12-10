@@ -2,7 +2,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { AssetMeta, Category } from './src/types';
+import { AssetMeta, Category, PriceAssetMeta } from './src/types';
 
 // Resolve the project root from either the TypeScript source or the compiled
 // dist/ directory, so paths stay identical in development and production.
@@ -158,6 +158,47 @@ const ASSET_META: Record<string, AssetMeta> = Object.fromEntries(
   ASSETS.map((asset) => [asset.key, asset]),
 );
 
+// Weekly OHLC series live in their own pipeline and their own workbooks.
+// The same asset keys are reused so the chart frontend can join the two later.
+// Eastmoney serves weekly bars directly; Sina daily bars are a fallback for
+// every series except the USD index, which has no working Sina symbol.
+const PRICE_WINDOW_DAYS = WINDOW_YEARS * 365 + 7;
+
+const PRICE_ASSETS: PriceAssetMeta[] = [
+  { key: 'gold', category: 'Commodity', eastmoneySecid: '101.GC00Y', sinaSymbol: 'GC', sinaMarket: 'futures', sheetName: 'gold' },
+  { key: 'silver', category: 'Commodity', eastmoneySecid: '101.SI00Y', sinaSymbol: 'SI', sinaMarket: 'futures', sheetName: 'silver' },
+  { key: 'copper', category: 'Commodity', eastmoneySecid: '101.HG00Y', sinaSymbol: 'HG', sinaMarket: 'futures', sheetName: 'copper' },
+  { key: 'wti', category: 'Commodity', eastmoneySecid: '102.CL00Y', sinaSymbol: 'CL', sinaMarket: 'futures', sheetName: 'wti' },
+  { key: 'usd', category: 'Forex', eastmoneySecid: '100.UDI', sheetName: 'usd' },
+  { key: 'eurusd', category: 'Forex', eastmoneySecid: '119.EURUSD', sinaSymbol: 'eurusd', sinaMarket: 'forex', sheetName: 'eurusd' },
+  { key: 'gbpusd', category: 'Forex', eastmoneySecid: '119.GBPUSD', sinaSymbol: 'gbpusd', sinaMarket: 'forex', sheetName: 'gbpusd' },
+  { key: 'usdjpy', category: 'Forex', eastmoneySecid: '119.USDJPY', sinaSymbol: 'usdjpy', sinaMarket: 'forex', sheetName: 'usdjpy' },
+  { key: 'audusd', category: 'Forex', eastmoneySecid: '119.AUDUSD', sinaSymbol: 'audusd', sinaMarket: 'forex', sheetName: 'audusd' },
+  { key: 'nzdusd', category: 'Forex', eastmoneySecid: '119.NZDUSD', sinaSymbol: 'nzdusd', sinaMarket: 'forex', sheetName: 'nzdusd' },
+  { key: 'usdcad', category: 'Forex', eastmoneySecid: '119.USDCAD', sinaSymbol: 'usdcad', sinaMarket: 'forex', sheetName: 'usdcad' },
+];
+
+const PRICE_ASSET_META: Record<string, PriceAssetMeta> = Object.fromEntries(
+  PRICE_ASSETS.map((asset) => [asset.key, asset]),
+);
+
+const PRICE_CATEGORY_FILES: Record<Category, string> = {
+  Commodity: 'commodity_prices.xlsx',
+  Forex: 'forex_prices.xlsx',
+  Stock: 'stock_prices.xlsx',
+  Crypto: 'crypto_prices.xlsx',
+};
+
+const PRICE_CATEGORY_JSON_FILES: Record<Category, string> = {
+  Commodity: 'commodity_prices.json',
+  Forex: 'forex_prices.json',
+  Stock: 'stock_prices.json',
+  Crypto: 'crypto_prices.json',
+};
+
+const PRICE_RAW_DIR = path.join(DATA_DIR, 'raw', 'prices');
+const PRICE_STORE_FILE = path.join(DATA_DIR, 'price-store.json');
+
 export {
   ROOT,
   DATA_DIR,
@@ -177,4 +218,11 @@ export {
   CONTRACTS,
   CONTRACT_ALIASES,
   NAME_TO_ASSET,
+  PRICE_WINDOW_DAYS,
+  PRICE_ASSETS,
+  PRICE_ASSET_META,
+  PRICE_CATEGORY_FILES,
+  PRICE_CATEGORY_JSON_FILES,
+  PRICE_RAW_DIR,
+  PRICE_STORE_FILE,
 };

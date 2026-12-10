@@ -12,9 +12,11 @@ frontend/public/data/*.json
 # Raw source archives (re-downloaded by the collector)
 data/raw/*.zip
 data/raw/*.tmp
+data/raw/prices/
 
-# Generated data store and exports (rebuilt by `npm run update`)
+# Generated data store and exports (rebuilt by the collectors)
 data/positions-store.json
+data/price-store.json
 output/**/*.xlsx
 output/**/*.json
 output/*.xlsx

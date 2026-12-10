@@ -48,6 +48,39 @@ export interface FetchResult {
   source: 'cached' | 'refreshed' | 'downloaded';
 }
 
+/** Metadata for one weekly OHLC price series (separate from CFTC positioning). */
+export interface PriceAssetMeta {
+  /** Same asset key used by the CFTC pipeline, e.g. "copper". */
+  key: string;
+  /** Output folder / workbook group. */
+  category: Category;
+  /** Eastmoney secid used by the weekly K-line endpoint. */
+  eastmoneySecid: string;
+  /** Optional Sina fallback symbol. */
+  sinaSymbol?: string;
+  /** Sina endpoint family for the fallback symbol. */
+  sinaMarket?: 'futures' | 'forex';
+  /** English-only Excel sheet name. */
+  sheetName: string;
+}
+
+/** One completed weekly OHLC bar, keyed by the week-ending Friday date. */
+export interface PriceBar {
+  asset: string;
+  /** Week-ending date in ISO form yyyy-mm-dd (always a Friday). */
+  date: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+}
+
+/** Persisted price store. Keys are `${asset}|${date}`. */
+export interface PriceStore {
+  updatedAt: string;
+  bars: Record<string, PriceBar>;
+}
+
 /** Frontend-friendly payload written as JSON beside every Excel workbook. */
 export interface CategoryPayload {
   category: Category;

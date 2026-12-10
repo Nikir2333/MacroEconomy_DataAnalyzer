@@ -1,24 +1,25 @@
-// Main chart: a full weekly line chart. The X axis is a real time axis with a
-// mutually exclusive 1Y / 3Y / 5Y window; each selectable metric is a primary
-// series (not a sub-chart indicator). ECharts auto-scales the Y axis to the
-// maximum of the visible series so every selected line fits the plot.
+// Main chart: a full weekly line chart built with ECharts and wrapped in
+// shadcn/ui surface and controls. The X axis uses a mutually exclusive
+// 1Y / 3Y / 5Y window; every selected metric is a primary series.
 
 import { useMemo } from 'react';
 import ReactEChartsCore from 'echarts-for-react/lib/core';
 import * as echarts from 'echarts/core';
 import { LineChart } from 'echarts/charts';
-import {
-  GridComponent,
-  TooltipComponent,
-  DataZoomComponent,
-} from 'echarts/components';
+import { GridComponent, TooltipComponent, DataZoomComponent } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import type { EChartsOption } from 'echarts';
-import type { CategoryPayload, RangeKey } from '../types';
-import { METRICS, RANGES } from '../config';
+import { LineChart as LineChartIcon } from 'lucide-react';
+import type { CategoryPayload, RangeKey } from '@/types';
+import { METRICS, RANGES } from '@/config';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
+import { Separator } from '@/components/ui/separator';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
-// Register only the pieces the chart uses. This keeps the production bundle far
-// smaller than importing the full `echarts` package.
+// Register only the pieces the chart uses to keep the bundle small.
 echarts.use([LineChart, GridComponent, TooltipComponent, DataZoomComponent, CanvasRenderer]);
 
 interface Props {
@@ -46,11 +47,14 @@ export default function PositioningChart({
   onRangeChange,
 }: Props) {
   // Rows are sorted ascending and filtered to the chosen window. The window is
-  // anchored on the latest report date in the asset, not the wall clock, so the
-  // chart stays populated even if the collector was not run this week.
-  const rows = payload.rows
-    .filter((row) => row.asset === asset)
-    .sort((a, b) => a.date.localeCompare(b.date));
+  // anchored on the latest report date in the asset, not the wall clock.
+  const rows = useMemo(
+    () =>
+      payload.rows
+        .filter((row) => row.asset === asset)
+        .sort((a, b) => a.date.localeCompare(b.date)),
+    [payload.rows, asset],
+  );
 
   const latest = rows.length ? rows[rows.length - 1].date : '';
   const years = RANGES.find((item) => item.key === range)?.years ?? 1;
@@ -73,7 +77,8 @@ export default function PositioningChart({
 
     return {
       animation: false,
-      grid: { left: 72, right: 28, top: 48, bottom: 56 },
+      backgroundColor: 'transparent',
+      grid: { left: 72, right: 28, top: 28, bottom: 52 },
       legend: { show: false },
       tooltip: {
         trigger: 'axis',
@@ -103,63 +108,111 @@ export default function PositioningChart({
   }, [visible, selected]);
 
   return (
-    <section className="chart-panel">
-      <div className="chart-toolbar">
-        <div className="toolbar-block">
-          <span className="toolbar-label">Time range</span>
-          <div className="range-toggle" role="group" aria-label="Time range">
-            {RANGES.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                className={range === item.key ? 'range-btn active' : 'range-btn'}
-                onClick={() => onRangeChange(item.key)}
-              >
-                {item.label}
-              </button>
-            ))}
+    <Card className="overflow-hidden">
+      <CardHeader className="gap-4 border-b pb-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1.5">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <LineChartIcon className="h-4 w-4 text-primary" />
+              CFTC Positioning
+            </CardTitle>
+            <CardDescription>
+              Weekly legacy COT series · one point per report
+            </CardDescription>
+          </div>
+          <Badge variant="secondary" className="font-mono text-[10px]">
+            {visible.length} points
+          </Badge>
+        </div>
+
+        <div className="flex flex-wrap items-start gap-x-8 gap-y-4">
+          <div className="space-y-2">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+              Time range
+            </div>
+            <ToggleGroup
+              type="single"
+              value={range}
+              onValueChange={(value) => {
+                const next = RANGES.find((item) => item.key === value);
+                if (next) onRangeChange(next.key);
+              }}
+              variant="outline"
+              size="sm"
+              className="justify-start"
+            >
+              {RANGES.map((item) => (
+                <ToggleGroupItem
+                  key={item.key}
+                  value={item.key}
+                  aria-label={`${item.years} year window`}
+                  className="px-3 font-mono text-xs"
+                >
+                  {item.key}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
+
+          <Separator orientation="vertical" className="hidden h-14 lg:block" />
+
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+              Series
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {METRICS.map((metric) => {
+                const id = `metric-${metric.key}`;
+                const checked = selected.includes(metric.key);
+                return (
+                  <div key={metric.key} className="flex items-center space-x-2">
+                    <Checkbox
+                      id={id}
+                      checked={checked}
+                      onCheckedChange={() => onToggleMetric(metric.key)}
+                    />
+                    <Label
+                      htmlFor={id}
+                      className="flex cursor-pointer items-center gap-1.5 text-xs font-normal text-muted-foreground"
+                    >
+                      <span
+                        className="h-2.5 w-2.5 rounded-[3px]"
+                        style={{ backgroundColor: metric.color }}
+                      />
+                      {metric.label}
+                    </Label>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
-        <div className="toolbar-block metric-block">
-          <span className="toolbar-label">Series</span>
-          <div className="metric-toggles">
-            {METRICS.map((metric) => {
-              const checked = selected.includes(metric.key);
-              return (
-                <label key={metric.key} className={`metric-chip${checked ? ' checked' : ''}`}>
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => onToggleMetric(metric.key)}
-                  />
-                  <span className="chip-swatch" style={{ backgroundColor: metric.color }} />
-                  {metric.label}
-                </label>
-              );
-            })}
-          </div>
+      </CardHeader>
+
+      <CardContent className="px-5 pb-5 pt-4">
+        <div className="mb-3 flex items-center justify-between text-[11px] text-muted-foreground">
+          <span>
+            {visible.length ? `${visible[0].date} → ${visible[visible.length - 1].date}` : 'no data'}
+          </span>
+          <span>{selected.length} series visible</span>
         </div>
-      </div>
 
-      <div className="chart-meta">
-        {visible.length} weekly points · {visible.length ? `${visible[0].date} → ${visible[visible.length - 1].date}` : 'no data'}
-      </div>
-
-      <div className="chart-canvas">
-        {visible.length > 0 && selected.length > 0 ? (
-          <ReactEChartsCore
-            echarts={echarts}
-            option={option}
-            notMerge
-            lazyUpdate
-            style={{ height: '100%', width: '100%' }}
-          />
-        ) : (
-          <div className="chart-placeholder">
-            {selected.length === 0 ? 'Select at least one series.' : 'No data in this window.'}
-          </div>
-        )}
-      </div>
-    </section>
+        <div className="h-[460px] w-full">
+          {visible.length > 0 && selected.length > 0 ? (
+            <ReactEChartsCore
+              echarts={echarts}
+              option={option}
+              notMerge
+              lazyUpdate
+              style={{ height: '100%', width: '100%' }}
+            />
+          ) : (
+            <div className="grid h-full place-items-center rounded-lg border border-dashed text-sm text-muted-foreground">
+              {selected.length === 0 ? 'Select at least one series.' : 'No data in this window.'}
+            </div>
+          )}
+        </div>
+      </CardContent>
+    </Card>
   );
 }

@@ -70,6 +70,33 @@ Workbook sheets:
 
 Rows are grouped by asset and sorted by date descending. Numeric-looking strings are emitted as numbers.
 
+## Weekly OHLC contract
+
+Price data is a **separate** pipeline with its own workbooks and store. It does not change the 131-column CFTC schema.
+
+- Primary source: `https://push2his.eastmoney.com/api/qt/stock/kline/get` with `klt=102` (weekly), `fqt=0`.
+- Fallback source: Sina daily K-lines, aggregated into weekly bars:
+  - futures: `https://stock2.finance.sina.com.cn/futures/api/jsonp.php/var%20t=/GlobalFuturesService.getGlobalFuturesDailyKLine?symbol=<SYMBOL>`
+  - forex: `http://vip.stock.finance.sina.com.cn/forex/api/jsonp.php/var%20_=/NewForexService.getDayKLine?symbol=<SYMBOL>`
+  - Sina forex row order is `date,open,low,high,close`; futures rows are JSON objects with explicit names.
+- USD index has no working Sina fallback; it uses Eastmoney secid `100.UDI` only.
+
+| Key | Eastmoney secid | Sina fallback |
+| --- | --- | --- |
+| gold | `101.GC00Y` | `GC` (futures) |
+| silver | `101.SI00Y` | `SI` (futures) |
+| copper | `101.HG00Y` | `HG` (futures) |
+| wti | `102.CL00Y` | `CL` (futures) |
+| usd | `100.UDI` | none |
+| eurusd | `119.EURUSD` | `eurusd` (forex) |
+| gbpusd | `119.GBPUSD` | `gbpusd` (forex) |
+| usdjpy | `119.USDJPY` | `usdjpy` (forex) |
+| audusd | `119.AUDUSD` | `audusd` (forex) |
+| nzdusd | `119.NZDUSD` | `nzdusd` (forex) |
+| usdcad | `119.USDCAD` | `usdcad` (forex) |
+
+Eastmoney weekly fields are `date, open, close, high, low, ...`. Output columns are `asset, date, open, high, low, close`, all numbers except the two keys. `date` is the week-ending Friday; holiday weeks with a Thursday last-trading-day are normalised to Friday. A bar is included only when its week is complete (from Saturday onward) and within `PRICE_WINDOW_DAYS = 5 * 365 + 7`. Workbooks are `output/<Category>/<category>_prices.xlsx` with matching `*_prices.json`; the local store is `data/price-store.json`.
+
 ## JSON payload schema
 
 ```ts
