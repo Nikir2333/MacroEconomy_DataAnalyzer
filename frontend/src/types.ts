@@ -38,3 +38,35 @@ export interface MetricDef {
   /** Resolve a numeric value for one row (direct column or derived total). */
   resolve: (values: Record<string, string | number>) => number;
 }
+
+/** One weekly OHLC bar from the independent price payload. */
+export interface PriceBar {
+  asset: string;
+  /** ISO date of the completed week ending Friday. */
+  date: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+}
+
+/** Static weekly price payload, separate from the CFTC positioning payload. */
+export interface PricePayload {
+  category: Category;
+  updatedAt: string;
+  columns: string[];
+  assets: string[];
+  rows: PriceBar[];
+}
+
+/** Main price chart rendering mode. Subcharts are managed independently. */
+export type PriceChartType = 'line' | 'candlestick';
+
+/** Fixed sub-chart indicators. The catalogue is intentionally closed. */
+export type IndicatorId =
+  | 'rsi'
+  | 'macd'
+  | 'atr'
+  | 'stochastic'
+  | 'adx'
+  | 'cftcPriceMove';

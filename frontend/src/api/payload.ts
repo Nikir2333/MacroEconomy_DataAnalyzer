@@ -1,13 +1,14 @@
-// Static payload loader. The collector emits one JSON file per category into
-// output/<Category>/<category>.json; the sync script copies them to public/data.
-// Fetching them as static assets removes the need for any API layer.
+// Static payload loaders. The collector emits one positioning JSON and one
+// weekly price JSON per category into output/<Category>/; sync-data.mjs copies
+// both into public/data. Fetching static assets removes the need for an API.
 
-import type { Category, CategoryPayload } from '../types';
+import type { Category, CategoryPayload, PricePayload } from '../types';
 
-const cache = new Map<Category, Promise<CategoryPayload>>();
+const payloadCache = new Map<Category, Promise<CategoryPayload>>();
+const priceCache = new Map<Category, Promise<PricePayload>>();
 
 export function loadPayload(category: Category): Promise<CategoryPayload> {
-  if (!cache.has(category)) {
+  if (!payloadCache.has(category)) {
     const url = `${import.meta.env.BASE_URL}data/${category.toLowerCase()}.json`;
     const request = fetch(url).then((response) => {
       if (!response.ok) {
@@ -15,7 +16,23 @@ export function loadPayload(category: Category): Promise<CategoryPayload> {
       }
       return response.json() as Promise<CategoryPayload>;
     });
-    cache.set(category, request);
+    payloadCache.set(category, request);
   }
-  return cache.get(category)!;
+  return payloadCache.get(category)!;
+}
+
+export function loadPricePayload(category: Category): Promise<PricePayload> {
+  if (!priceCache.has(category)) {
+    const url = `${import.meta.env.BASE_URL}data/${category.toLowerCase()}_prices.json`;
+    const request = fetch(url).then((response) => {
+      if (!response.ok) {
+        throw new Error(
+          `${category} price payload not found (${response.status}). Run \`npm run prices\` first.`,
+        );
+      }
+      return response.json() as Promise<PricePayload>;
+    });
+    priceCache.set(category, request);
+  }
+  return priceCache.get(category)!;
 }

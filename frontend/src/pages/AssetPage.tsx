@@ -1,20 +1,23 @@
-// One page per asset. Loads the category payload, resolves the asset from the
-// URL, and renders the main positioning chart plus a reserved lower slot for a
-// future price/K-line view.
+// One page per asset. Loads both the CFTC positioning payload and the
+// independent weekly price payload, then renders the main positioning chart
+// and the lower weekly line / K-line chart. Stock and Crypto have no price
+// source yet, so the lower panel degrades to a reserved state for them.
 
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { ChevronRight, Clock3, Info, Layers3 } from 'lucide-react';
-import { loadPayload } from '@/api/payload';
+import { loadPayload, loadPricePayload } from '@/api/payload';
 import { ASSETS, DEFAULT_METRICS } from '@/config';
-import type { CategoryPayload, RangeKey } from '@/types';
+import type { CategoryPayload, PricePayload, RangeKey } from '@/types';
 import PositioningChart from '@/components/PositioningChart';
+import PriceChart from '@/components/PriceChart';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 export default function AssetPage() {
   const { category, asset } = useParams();
   const [payload, setPayload] = useState<CategoryPayload | null>(null);
+  const [pricePayload, setPricePayload] = useState<PricePayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [range, setRange] = useState<RangeKey>('3Y');
   const [selected, setSelected] = useState<string[]>(DEFAULT_METRICS);
@@ -28,14 +31,27 @@ export default function AssetPage() {
     }
     let active = true;
     setPayload(null);
+    setPricePayload(null);
     setError(null);
-    loadPayload(category as CategoryPayload['category'])
+    const typedCategory = category as CategoryPayload['category'];
+
+    loadPayload(typedCategory)
       .then((data) => {
         if (active) setPayload(data);
       })
       .catch((err: Error) => {
         if (active) setError(err.message);
       });
+
+    // Price data is optional: an absent payload must not break the main chart.
+    loadPricePayload(typedCategory)
+      .then((data) => {
+        if (active) setPricePayload(data);
+      })
+      .catch(() => {
+        if (active) setPricePayload(null);
+      });
+
     return () => {
       active = false;
     };
@@ -73,6 +89,8 @@ export default function AssetPage() {
       'Add a data source and rerun the collector.',
     );
   }
+
+  const hasPriceRows = !!pricePayload?.rows.some((row) => row.asset === asset);
 
   return (
     <div className="mx-auto w-full max-w-[1440px] space-y-5">
@@ -113,25 +131,33 @@ export default function AssetPage() {
         onRangeChange={setRange}
       />
 
-      <Card className="border-dashed bg-muted/30">
-        <CardHeader className="flex-row items-start gap-3 space-y-0">
-          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
-            <Info className="h-4 w-4" />
-          </div>
-          <div className="space-y-1">
-            <CardTitle className="text-sm">Price &amp; statistics panel — reserved</CardTitle>
-            <CardDescription>
-              Planned: weekly OHLC and price line with optional statistical sub-charts, using the
-              independent price payload. Kept separate from the CFTC positioning chart above.
-            </CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent className="pb-5 pl-[4.5rem] pt-0">
-          <Badge variant="secondary" className="text-[10px]">
-            Next stage
-          </Badge>
-        </CardContent>
-      </Card>
+      {hasPriceRows ? (
+        <PriceChart
+          payload={pricePayload!}
+          positionPayload={payload}
+          asset={asset!}
+        />
+      ) : (
+        <Card className="border-dashed bg-muted/30">
+          <CardHeader className="flex-row items-start gap-3 space-y-0">
+            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+              <Info className="h-4 w-4" />
+            </div>
+            <div className="space-y-1">
+              <CardTitle className="text-sm">Weekly price — unavailable</CardTitle>
+              <CardDescription>
+                No weekly OHLC payload for this asset. Run `npm run prices` for Commodity / Forex,
+                or configure a source for Stock / Crypto.
+              </CardDescription>
+            </div>
+          </CardHeader>
+          <CardContent className="pb-5 pl-[4.5rem] pt-0">
+            <Badge variant="secondary" className="text-[10px]">
+              Reserved
+            </Badge>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

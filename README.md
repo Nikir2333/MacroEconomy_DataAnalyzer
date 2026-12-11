@@ -102,9 +102,10 @@ Requires Node.js 18+ and npm. No Python required.
 │   ├── src/
 │   │   ├── config.ts     # FICC asset tree and the seven chart series
 │   │   ├── api/payload.ts# static JSON loader (no API layer)
-│   │   ├── components/   # shadcn-based sidebar + ECharts positioning chart
+│   │   ├── components/   # sidebar + ECharts positioning + Lightweight Charts price chart
 │   │   │   └── ui/       # shadcn/ui primitives
-│   │   ├── lib/utils.ts  # cn() class merger
+│   │   ├── lib/          # date helper, indicators, CFTC price-move pairing, cn()
+│   │   ├── store/        # zustand price-chart state (persisted to localStorage)
 │   │   └── pages/        # per-asset page
 │   ├── components.json   # shadcn CLI config
 │   └── scripts/sync-data.mjs # copies output/*.json into public/data
@@ -121,7 +122,9 @@ Layout and behaviour:
 - **Sidebar**: shadcn `Badge`/`Button`/`ScrollArea`/`Separator` composition. FICC root -> Commodity / Forex / Stock / Crypto -> asset links. Each category header collapses independently. FX links use trading codes (USD, EUR, GBP, JPY, NZD, AUD, CAD) with the CFTC contract name as a sublabel. Stock and Crypto render an empty state until a source is configured.
 - **One page per asset** routed by hash URL (e.g. `#/Commodity/copper`), so the build deploys as plain static files with no rewrite rules.
 - **Main chart**: wrapped in a shadcn `Card`; a full weekly ECharts line chart. The X axis is a real time axis with a mutually exclusive **1Y / 3Y / 5Y** window (`ToggleGroup`), anchored on the latest report date. Seven selectable primary series — Commercial Short/Long, Noncommercial Short/Long, Noncommercial Total, Commercial Total, Open Interest — are toggled by shadcn `Checkbox` + `Label`. The two "total" series are derived by summing their parts; ECharts auto-scales the Y axis to the visible series.
-- **Lower panel**: a dashed shadcn `Card`, reserved for a future weekly OHLC/K-line view and statistical sub-charts, kept separate from the positioning chart.
+- **Lower panel**: a second shadcn `Card` with a weekly-only **line or candlestick** chart on **Lightweight Charts v5**. One bar per completed Friday week, mutually exclusive **1Y / 3Y / 5Y** window, no K-line settings menu. Colours follow the international convention: **up green / down red**. It reads the independent `*_prices.json` payload; Stock / Crypto show a reserved state until a price source exists.
+- **Subchart indicators**: the catalogue is fixed at **RSI, MACD, ATR, Stochastic, ADX, CFTC Move**. Each asset can enable **zero to three** of them; each selected indicator gets its own pane, computed from weekly bars and re-sliced to the active 1Y / 3Y / 5Y window. `src/store/price-chart.ts` is a **zustand** store persisted to `localStorage` (`ficc-price-chart-v1`, version 3): chart type, range, and `indicatorsByAsset` are saved per contract, so returning to an asset restores its subcharts without reconfiguration.
+- **CFTC Move**: descriptive pairing only — no regression, no explained/residual decomposition. Each CFTC Tuesday report date is mapped to the **preceding Friday's** weekly close (e.g. report `2026-12-01` pairs with the `2026-11-27` bar), because that is the price move the Tuesday snapshot can have responded to. The pane plots that week's close-to-close change as a bar (up green / down red) plus the weekly high-low range. Hovering reveals the original report date, week-over-week return, weekly range, the four CFTC long/short deltas, reportable long/short total deltas, and noncommercial / commercial total deltas. Values are displayed as-is; no model is fitted.
 
 | Command | Purpose |
 | --- | --- |
@@ -130,7 +133,7 @@ Layout and behaviour:
 | `npm run typecheck` | TypeScript check only |
 | `npm run build` | Typecheck + production build into `frontend/dist` |
 
-ECharts is imported through `echarts/core` with only the line chart and required components registered, keeping the bundle moderate.
+ECharts is imported through `echarts/core` with only the line chart and required components registered. Vite emits separate chunks for the app shell, React vendor, Lightweight Charts and ECharts; the ECharts chunk is ~556 KB (190 KB gzip) and the build notice threshold is set to 600 KB accordingly.
 
 ## Output format
 

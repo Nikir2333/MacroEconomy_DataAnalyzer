@@ -18,15 +18,28 @@ fs.mkdirSync(publicDir, { recursive: true });
 
 let copied = 0;
 for (const category of CATEGORIES) {
-  const source = path.join(outputDir, category, `${category.toLowerCase()}.json`);
-  const target = path.join(publicDir, `${category.toLowerCase()}.json`);
-  if (fs.existsSync(source)) {
-    fs.copyFileSync(source, target);
-    copied += 1;
-    console.log(`[sync] ${category.toLowerCase()}.json`);
-  } else {
-    // Empty categories (Stock / Crypto) have no workbook yet.
-    console.log(`[skip] ${category.toLowerCase()}.json (not generated)`);
+  const lower = category.toLowerCase();
+
+  const pairs = [
+    {
+      source: path.join(outputDir, category, `${lower}.json`),
+      target: path.join(publicDir, `${lower}.json`),
+    },
+    {
+      source: path.join(outputDir, category, `${lower}_prices.json`),
+      target: path.join(publicDir, `${lower}_prices.json`),
+    },
+  ];
+
+  for (const pair of pairs) {
+    if (fs.existsSync(pair.source)) {
+      fs.copyFileSync(pair.source, pair.target);
+      copied += 1;
+      console.log(`[sync] ${path.basename(pair.target)}`);
+    } else {
+      // Empty categories (Stock / Crypto) have no workbook yet.
+      console.log(`[skip] ${path.basename(pair.target)} (not generated)`);
+    }
   }
 }
 console.log(`[sync] ${copied} payload(s) copied to public/data`);
