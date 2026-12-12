@@ -1,8 +1,10 @@
 # MacroEconomy DataAnalyzer
 
-A minimal, reproducible pipeline for **weekly CFTC positioning data**, written in TypeScript on Node.js. It downloads the official CFTC Legacy COT archives, extracts the contracts relevant to commodities and foreign exchange, keeps a rolling five-year window, and exports one Excel workbook per asset category together with a JSON payload consumed by the bundled React frontend.
+A minimal, reproducible pipeline for **weekly CFTC positioning data** and **weekly OHLC prices**, written in TypeScript on Node.js. It downloads the official CFTC Legacy COT archives, extracts the contracts relevant to commodities and foreign exchange, keeps a rolling five-year window, and exports one Excel workbook per asset category together with a JSON payload consumed by the bundled React frontend.
 
 This repository is the baseline macro data layer plus a static chart frontend: no database, no API server, no third-party market-data vendor.
+
+**Stage status:** Commodity and Forex are complete end to end (CFTC positioning + weekly price + frontend charts). `Stock` now contains a daily **China Dividend Heat Index (中国红利热度)** reconstructed-signal page; the CN/US equity price collector is still pending. `Crypto` remains a placeholder. See [Current status and next steps](#current-status-and-next-steps).
 
 ## Data coverage
 
@@ -10,7 +12,7 @@ This repository is the baseline macro data layer plus a static chart frontend: n
 | --- | --- | --- |
 | Commodity | gold, silver, copper, WTI crude | Legacy COT (Commercial / Noncommercial) |
 | Forex | USD, EUR, GBP, JPY, NZD, AUD, CAD | Legacy COT (Commercial / Noncommercial) |
-| Stock | *reserved* | no source configured yet |
+| Stock | **中国红利热度 / China Dividend Heat Index (000922)** · CN/US price data pending | reconstructed daily three-factor signal, not CFTC |
 | Crypto | *reserved* | no source configured yet |
 
 - **Source**: official CFTC annual archives at `https://www.cftc.gov/files/dea/history/deacot<year>.zip`
@@ -65,7 +67,10 @@ Other collector commands:
 | `npm run export` | Rebuild workbooks from the local store without network access |
 | `npm run prices` | Fetch weekly OHLC and export the separate price workbooks |
 | `npm run prices:export` | Rebuild price workbooks from the local price store |
-| `npm run all` | Run the CFTC update and the weekly price update in sequence |
+| `npm run dividend` | Fetch dividend thermometer inputs, back-fill yield history, export `output/Stock/dividend_temperature.xlsx` and `output/Stock/dividend.json` |
+| `npm run dividend:export` | Rebuild the dividend workbook and browser payload from the local store without network access |
+| `npm run dividend:backtest` | Validate the reconstructed temperature signal; writes `output/Stock/dividend_backtest_report.txt` |
+| `npm run all` | Run the CFTC update, weekly price update, and dividend input update in sequence |
 
 ### Stage 2 — start the chart view (`frontend/`)
 
@@ -125,6 +130,7 @@ Layout and behaviour:
 - **Lower panel**: a second shadcn `Card` with a weekly-only **line or candlestick** chart on **Lightweight Charts v5**. One bar per completed Friday week, mutually exclusive **1Y / 3Y / 5Y** window, no K-line settings menu. Colours follow the international convention: **up green / down red**. It reads the independent `*_prices.json` payload; Stock / Crypto show a reserved state until a price source exists.
 - **Subchart indicators**: the catalogue is fixed at **RSI, MACD, ATR, Stochastic, ADX, CFTC Move**. Each asset can enable **zero to three** of them; each selected indicator gets its own pane, computed from weekly bars and re-sliced to the active 1Y / 3Y / 5Y window. `src/store/price-chart.ts` is a **zustand** store persisted to `localStorage` (`ficc-price-chart-v1`, version 3): chart type, range, and `indicatorsByAsset` are saved per contract, so returning to an asset restores its subcharts without reconfiguration.
 - **CFTC Move**: descriptive pairing only — no regression, no explained/residual decomposition. Each CFTC Tuesday report date is mapped to the **preceding Friday's** weekly close (e.g. report `2026-12-01` pairs with the `2026-11-27` bar), because that is the price move the Tuesday snapshot can have responded to. The pane plots that week's close-to-close change as a bar (up green / down red) plus the weekly high-low range. Hovering reveals the original report date, week-over-week return, weekly range, the four CFTC long/short deltas, reportable long/short total deltas, and noncommercial / commercial total deltas. Values are displayed as-is; no model is fitted.
+- **Stock / 中国红利热度** (`#/Stock/cn_dividend_heat`, English: **China Dividend Heat Index / CDHI**): a dedicated daily page reading `public/data/dividend.json`. A three-pane ECharts view shows CSI Dividend 000922 close vs reconstructed temperature (dual axes, 0–100 ℃ with 20/80 thresholds), forward price return aligned to the buy date (**3M / 6M / 12M**, default **6M**), and 300ETF QVIX in its own pane. Three-factor weights (valuation / crowding / sentiment) are sliders with **默认 40/30/30** and **推荐 60/20/20** presets; the score is recomputed in the browser by `frontend/src/lib/dividend-signal.ts`, an exact port of the Node engine. The page also embeds the IC/NW-t validation table and the caveats.
 
 | Command | Purpose |
 | --- | --- |
@@ -149,7 +155,10 @@ output/
     forex.json
     forex_prices.xlsx      # OHLC: same asset sheets
     forex_prices.json
-  Stock/.gitkeep
+  Stock/
+    dividend_temperature.xlsx  # daily dividend inputs, sheets All / dividend_yield / bond_yield / index_daily / qvix
+    dividend.json              # browser payload for the CDHI page
+    dividend_backtest_report.txt # signal validation report
   Crypto/.gitkeep
 ```
 
@@ -161,11 +170,41 @@ output/
 
 A project-level WorkBuddy Skill lives in `.workbuddy/skills/macro-data-analyzer/`. It documents both data contracts, the update workflows, and the pitfalls (CFTC 403 responses, duplicate weeks, holiday-shortened price weeks, cross-zero percentage changes). See `SKILL.md` in that directory.
 
+## Current status and next steps
+
+### Completed
+
+- **Commodity** and **Forex**: 11 assets total (gold, silver, copper, WTI; USD, EUR, GBP, JPY, NZD, AUD, CAD), each with a five-year CFTC positioning workbook and a separate weekly OHLC workbook.
+- **Frontend**: one page per asset; upper ECharts CFTC line chart and lower Lightweight Charts weekly line/K-line chart with 0–3 persisted subchart indicators.
+- **Dividend thermometer inputs**: a separate weekend-updated pipeline fetches inputs (CSI Dividend D/P2 + PE, CSIndex PE-TTM for yield back-fill, ChinaBond 10Y yield, index and CSI 800 turnover from Eastmoney, and 300ETF QVIX) into `output/Stock/dividend_temperature.xlsx` and `output/Stock/dividend.json`. The reconstructed signal is validated in `src/dividend-signal.ts` / `dividend-backtest.ts` (`npm run dividend:backtest`, report at `output/Stock/dividend_backtest_report.txt`) and rendered under Stock in the frontend with adjustable weights. Run `npm run dividend`; re-export offline with `npm run dividend:export`.
+- **Automation**: Saturday 09:00 refresh runs CFTC → prices → JSON sync → both validators.
+- **No pending local changes are committed** at the time of writing; commit/push is still pending.
+
+### Next milestone: Stock price data (CN + US)
+
+The dividend heat page is a reconstructed signal under `Stock`; the actual equity/index price pipeline is still to be built. It will be split into two sub-markets:
+
+| Sub-market | Scope | Data source (to be confirmed) |
+| --- | --- | --- |
+| CN (domestic) | A-share indices and/or individual equities | A-share daily/weekly K-line source; must be validated before coding |
+| US | US equities and/or indices | US daily/weekly K-line source; must be validated before coding |
+
+Before writing any Stock collector code, decide and record:
+
+1. Whether Stock uses CFTC positioning at all (equities generally do not appear in Legacy COT; index futures do, under different contract names) or is **price-only** like the OHLC pipeline.
+2. The exact symbol mapping for each CN and US instrument, plus the provider and endpoint that actually works from this environment.
+3. How the two sub-markets map to the existing category model — either one `Stock` category with a `market` key (`CN` / `US`), or two categories. Keep all paths, folder names and sheet names ASCII.
+4. Whether Stock shares `src/price-*.ts` with an extra market dimension, or gets its own collector. Reuse `price-store.ts` / `price-export.ts` if the row shape stays `asset / date / open / high / low / close`.
+5. Extend `verify_prices.js` (or add a `verify_stock.js`) so the new workbooks are validated the same way: five-year window, Friday week-end keys, date-descending order, numeric types.
+
+Update `config.ts`, `frontend/src/config.ts`, `references/data_contracts.md`, and this README whenever a Stock source is chosen. Do not commit placeholder Stock data.
+
 ## Notes
 
 - CFTC's server intermittently blocks automated downloads. The collector validates the ZIP magic bytes and an internal `.txt` entry, writes to a temporary file, and only replaces the cached archive after validation. A failed refresh keeps the previous valid copy.
 - The store is keyed by `asset|date`; new rows overwrite old ones because CFTC revises past reports.
-- `Stock` and `Crypto` folders exist as placeholders for future data sources.
+- `Stock` holds the dividend heat view; `Crypto` and the CN/US equity price workbooks are still placeholders.
+- Calendar alignment: CFTC report dates are Tuesdays; weekly price bars end on Friday. The **CFTC Move** subchart pairs a Tuesday report with the **preceding** Friday bar (for example report `2026-12-01` with the `2026-11-27` price week), because that is the price move the snapshot can have responded to. It is descriptive only — no regression or residual model is fitted. The tooltip shows the report date, week-over-week return, weekly range, and the raw CFTC deltas.
 
 ## License
 

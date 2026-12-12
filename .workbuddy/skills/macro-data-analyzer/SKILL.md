@@ -1,7 +1,11 @@
+<!-- https://github.com/Nikir2333/MacroEconomy_DataAnalyzer.git GIT项目开源地址 -->
+
 ---
+
 name: macro-data-analyzer
-description: This skill should be used when updating weekly CFTC positioning data or weekly OHLC price data, adding assets or categories to the MacroEconomy DataAnalyzer repository, validating generated Excel/JSON outputs, or wiring those outputs into a React chart frontend. It provides both data contracts, update workflows, and known pitfalls of the TypeScript/Node.js collectors.
+description: This skill should be used when updating weekly CFTC positioning data, weekly OHLC price data, or dividend thermometer inputs, adding assets or categories to the MacroEconomy DataAnalyzer repository (including the Stock dividend heat page and the upcoming Stock CN / Stock US price split), validating generated Excel/JSON outputs, or wiring those outputs into a React chart frontend. It provides the data contracts, update workflows, the CFTC Move and dividend heat subchart conventions, and known pitfalls of the TypeScript/Node.js collectors.
 agent_created: true
+
 ---
 
 # Macro Data Analyzer
@@ -10,6 +14,8 @@ agent_created: true
 
 Maintain two independent weekly pipelines in the `MacroEconomy_DataAnalyzer` repository, both TypeScript on Node.js. The CFTC collector downloads official Legacy COT annual ZIPs and extracts positioning fields. The price collector retrieves weekly OHLC bars from market-data providers and writes separate `*_prices.xlsx` workbooks. Each keeps a rolling five-year window and writes one Excel workbook plus one static JSON payload per category.
 
+**Current state:** Commodity (gold, silver, copper, wti) and Forex (usd, eurusd, gbpusd, usdjpy, audusd, nzdusd, usdcad) are complete end to end. A separate dividend-thermometer pipeline stores daily inputs in `output/Stock/dividend_temperature.xlsx` and `output/Stock/dividend.json`, and the reconstructed signal is rendered under `Stock` as **中国红利热度 / China Dividend Heat Index (CDHI)** with adjustable weights, a 6M default forward-return pane and a separate QVIX pane. The CN/US equity price collector is still pending; `Crypto` is untouched. Local changes are not yet committed/pushed.
+
 ## When to Use This Skill
 
 - Refresh weekly positioning data or recover from a failed download.
@@ -17,6 +23,7 @@ Maintain two independent weekly pipelines in the `MacroEconomy_DataAnalyzer` rep
 - Add a new contract, a new category folder, or a new output field.
 - Verify that generated workbooks and JSON payloads are complete and correctly ordered.
 - Build a React chart view on top of the generated JSON without an API layer.
+- Plan or implement the `Stock` category, including the CN (domestic) and US sub-markets.
 - Diagnose empty folders, duplicate weeks, or suspicious percentage swings.
 
 ## Core Workflow
@@ -60,6 +67,19 @@ node .workbuddy/skills/macro-data-analyzer/scripts/verify_prices.js
 
 Eastmoney's weekly K-line endpoint (`klt=102`) is the primary source. Sina daily bars are aggregated to Friday-ending weeks as a fallback for commodities and FX pairs; the USD index has no Sina fallback. A Friday bar is only accepted from the following Saturday onward, so the in-progress week is excluded. Never add OHLC columns to the CFTC workbooks.
 
+### 2c. Update dividend thermometer inputs
+
+A separate, weekend-updated pipeline. It now exports both the Excel table and the browser payload consumed by the Stock dividend page. **All dividend outputs live under `output/Stock/`** (never at the output root): `dividend_temperature.xlsx`, `dividend.json`, and `dividend_backtest_report.txt`. `DIVIDEND_OUTPUT_DIR` in `config.ts` defines this folder; keep `sync-data.mjs`, `verify_dividend.js` and this doc pointing at it. Run from the repository root:
+
+```bash
+npm run dividend          # fetch, merge, back-fill, export workbook + dividend.json
+npm run dividend:export   # rebuild both from data/dividend-store.json, no network
+npm run dividend:backtest # run the reconstructed-signal validation report
+node .workbuddy/skills/macro-data-analyzer/scripts/verify_dividend.js
+```
+
+Four inputs, merged by `${indexCode}|${date}` into one daily row: CSIndex dividend yield (D/P2 field, not D/P1) and PE2 from a legacy `.xls` that only publishes the latest ~20 trading days; ChinaBond 10Y treasury yield from a per-year HTML table; Eastmoney daily close/amount for CSI Dividend (000922) and CSI 800 (000906); and 300ETF QVIX from the option-forum CSV. The CSIndex history is short on first run and **accumulates across weekly runs** — do not expect five years of dividend yield on day one. QVIX publishes with a lag; missing values stay null. See `references/data_contracts.md` for exact URLs and fields.
+
 ### 3. Add a contract
 
 Edit `config.ts` and append an entry to the `ASSETS` array:
@@ -80,11 +100,33 @@ Add the category to `CATEGORIES` in `config.ts`, then add file names to `CATEGOR
 Fetch the static payload directly from the served `output/` folder. No API server is required:
 
 ```js
-const res = await fetch('/output/Commodity/commodity.json');
+const res = await fetch("/output/Commodity/commodity.json");
 const payload = await res.json();
 ```
 
 Use `payload.rows`, where each row contains `asset`, `date`, and a `values` object keyed by the original CFTC column names. Import the shared interfaces from `src/types.ts` when the frontend is in the same TypeScript project.
+
+In the bundled frontend (`frontend/`), JSON payloads are copied into `public/data/` by `npm run sync`; no API server is involved. The lower chart uses Lightweight Charts v5 with zustand-persisted per-asset indicator selection (`ficc-price-chart-v1`, version 3, 0–3 subcharts).
+
+### 6. Understand the CFTC Move subchart
+
+`frontend/src/lib/cftc-price-move.ts` is **descriptive only** — do not reintroduce a regression or residual model. A CFTC report date (normally Tuesday) is mapped to the **preceding** Friday's weekly close via `previousFriday()` in `src/lib/date.ts` (for example `2026-12-01` → `2026-11-27`). The pane plots that week's close-to-close change; the tooltip shows the report date, weekly return, weekly high-low range, the four CFTC long/short deltas, reportable long/short total deltas, and noncommercial / commercial total deltas. The tooltip text must state: the price is the prior Friday's weekly bar and CFTC is a Tuesday snapshot; the base period is this Tuesday CFTC vs last Friday Price; deltas are this report versus the previous one, so the latest week has no paired price bar; the figures are descriptive statistics. The hover popup is shown only when the cursor is inside the CFTC Move pane — guard with `MouseEventParams.paneIndex === movePaneIndex`.
+
+### 7. Maintain the Stock dividend heat page
+
+`#/Stock/cn_dividend_heat` (**中国红利热度 / China Dividend Heat Index, CDHI**) is a daily reconstructed-signal view, not a CFTC page. `frontend/src/lib/dividend-signal.ts` must stay numerically identical to `src/dividend-signal.ts` (verified row-by-row after changes). The score is never stored: sliders change the three weights and the parent recomputes the temperature. Keep **默认 40/30/30** and **推荐 60/20/20** presets and their documented rationale; default forward horizon is **6M** (only marginally significant, IC -0.225 / NW-t -2.02); QVIX stays in its own pane and is not treated as a clean heat proxy. `output/Stock/dividend.json` is synced by `npm run sync`; never add a temperature column to that payload.
+
+### 8. Plan the Stock price category (CN + US)
+
+The equity/index price pipeline is the next milestone and is **not implemented**. It must be split into domestic China (CN) and US equity sub-markets. Before writing any code, settle and document:
+
+- Whether Stock carries CFTC positioning at all. Individual equities do not appear in Legacy COT; index futures do but under different contract names. If there is no positioning source, make Stock **price-only** and reuse the OHLC schema.
+- The exact instrument list and symbol mapping for CN and US, plus a market-data endpoint that actually works from this environment. Validate the endpoint before adding it to `config.ts`.
+- The category model: one `Stock` category with a `market` key (`CN` / `US`), or two separate categories. Keep all folder/file/sheet names ASCII.
+- Whether Stock reuses `src/price-fetch.ts` / `price-store.ts` / `price-export.ts` with an added market dimension, or gets its own collector. Prefer reuse if the row shape stays `asset / date / open / high / low / close`.
+- Validation: extend `verify_prices.js` or add `verify_stock.js` with the same checks — five-year window, Friday week-end keys, date-descending order, numeric types, JSON/Excel consistency.
+
+Update `config.ts`, `frontend/src/config.ts`, `references/data_contracts.md`, and the README when a Stock source is chosen. Do not commit placeholder Stock data.
 
 ## Data Quality Rules
 
@@ -97,6 +139,7 @@ Use `payload.rows`, where each row contains `asset`, `date`, and a `values` obje
 - Price weeks always end on a Friday. Eastmoney labels holiday weeks by the last trading day (often Thursday); normalise those to the week-ending Friday.
 - Price windows end on the last **completed** Friday. Do not include a bar dated in the current, unfinished week.
 - Keep OHLC output in separate `*_prices.xlsx` workbooks; the CFTC workbooks remain immutable in schema.
+- CFTC and price dates are **different by design**: a report dated Tuesday refers to a Tuesday snapshot, while a price bar ends on that week's Friday. The automation runs Saturday 09:00 so both sources are complete before refresh. Do not "fix" this by rewriting one date to the other; mappings belong in the display layer only.
 
 ## Pitfalls
 
@@ -109,8 +152,11 @@ Use `payload.rows`, where each row contains `asset`, `date`, and a `values` obje
 ## Resources
 
 ### references/
+
 - `data_contracts.md` — exact contract names, report timing, field groups, and output payload schema.
 
 ### scripts/
+
 - `verify_output.js` — deterministic validator for CFTC Excel and JSON files.
 - `verify_prices.js` — deterministic validator for weekly OHLC Excel and JSON files.
+- `verify_dividend.js` — deterministic validator for the dividend thermometer input workbook and store.

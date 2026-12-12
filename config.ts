@@ -199,6 +199,39 @@ const PRICE_CATEGORY_JSON_FILES: Record<Category, string> = {
 const PRICE_RAW_DIR = path.join(DATA_DIR, 'raw', 'prices');
 const PRICE_STORE_FILE = path.join(DATA_DIR, 'price-store.json');
 
+// Dividend thermometer inputs. This is a separate, weekend-updated pipeline:
+// one snapshot per trading day, stored in its own JSON store and workbook.
+// CSI Dividend (000922) is the tracked index and CSI 800 (000906) is the
+// crowding denominator. Keep codes configurable so more indices can be added.
+const DIVIDEND_INDEX_CODE = '000922';
+const DIVIDEND_BENCHMARK_CODE = '000906';
+const DIVIDEND_WINDOW_DAYS = WINDOW_YEARS * 365 + 7;
+
+// Dividend is a Stock category dataset: keep its workbooks and payload inside
+// output/Stock alongside future equity data, never at the output root.
+const DIVIDEND_OUTPUT_DIR = path.join(OUTPUT_DIR, 'Stock');
+const DIVIDEND_RAW_DIR = path.join(DATA_DIR, 'raw', 'dividend');
+const DIVIDEND_STORE_FILE = path.join(DATA_DIR, 'dividend-store.json');
+const DIVIDEND_OUTPUT_FILE = path.join(DIVIDEND_OUTPUT_DIR, 'dividend_temperature.xlsx');
+// Browser-facing payload: raw daily inputs only. The weight-dependent signal
+// is recomputed in the frontend so sliders can change it without a rebuild.
+const DIVIDEND_JSON_FILE = path.join(DIVIDEND_OUTPUT_DIR, 'dividend.json');
+// Validation report is written by the backtest script itself, so it never
+// depends on a shell redirect that could place it at the output root.
+const DIVIDEND_BACKTEST_REPORT_FILE = path.join(DIVIDEND_OUTPUT_DIR, 'dividend_backtest_report.txt');
+
+// CSIndex serves the official valuation sheet as a legacy .xls (recent ~20
+// trading days only). dividend_yield2 is the correct field for dividend-weighted indices.
+const CSINDEX_INDICATOR_URL =
+  'https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/file/autofile/indicator/{code}indicator.xls';
+// ChinaBond curve history: HTML table, one call per year (span must be < 1 year).
+const CHINABOND_HISTORY_URL = 'https://yield.chinabond.com.cn/cbweb-pbc-web/pbc/historyQuery';
+// Option forum QVIX: one wide CSV; 300ETF columns are 9..12, close is 12.
+const QVIX_CSV_URL = 'http://1.optbbs.com/d/csv/d/k.csv';
+// CSIndex perf endpoint: the `peg` field actually carries PE-TTM, with a long
+// daily history. Used to back-fill dividend yield via payout ratio / PE.
+const CSINDEX_PERF_URL = 'https://www.csindex.com.cn/csindex-home/perf/index-perf';
+
 export {
   ROOT,
   DATA_DIR,
@@ -225,4 +258,17 @@ export {
   PRICE_CATEGORY_JSON_FILES,
   PRICE_RAW_DIR,
   PRICE_STORE_FILE,
+  DIVIDEND_INDEX_CODE,
+  DIVIDEND_BENCHMARK_CODE,
+  DIVIDEND_WINDOW_DAYS,
+  DIVIDEND_OUTPUT_DIR,
+  DIVIDEND_RAW_DIR,
+  DIVIDEND_STORE_FILE,
+  DIVIDEND_OUTPUT_FILE,
+  DIVIDEND_JSON_FILE,
+  DIVIDEND_BACKTEST_REPORT_FILE,
+  CSINDEX_INDICATOR_URL,
+  CHINABOND_HISTORY_URL,
+  QVIX_CSV_URL,
+  CSINDEX_PERF_URL,
 };

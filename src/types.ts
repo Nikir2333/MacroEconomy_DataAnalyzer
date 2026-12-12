@@ -81,6 +81,46 @@ export interface PriceStore {
   bars: Record<string, PriceBar>;
 }
 
+/**
+ * Dividend thermometer observation. One row per trading day, identified by
+ * `${indexCode}|${date}` in the local store. All four inputs are collected by
+ * the weekend-updated dividend pipeline and never touch the CFTC schema.
+ */
+export interface DividendRow {
+  /** Tracked index code, e.g. "000922" (CSI Dividend). */
+  indexCode: string;
+  /** Trading date in ISO form yyyy-mm-dd. */
+  date: string;
+  /** Dividend yield using calculation shares (D/P2), in percent. Null if unavailable. */
+  dividendYield2: number | null;
+  /** Dividend yield using total shares (D/P1), in percent. Reference only. */
+  dividendYield1: number | null;
+  /** PE using calculation shares (P/E2), official CSIndex xls value. */
+  pe2: number | null;
+  /** PE-TTM from the CSIndex perf endpoint (its `peg` field), long history. */
+  peTtm: number | null;
+  /** Estimated dividend yield back-filled as payout / peTtm. Distinguished from the official dividendYield2. */
+  estimatedYield: number | null;
+  /** 10-year China government bond yield, in percent. */
+  bondYield10y: number | null;
+  /** Index closing level. */
+  close: number | null;
+  /** Index turnover in yuan, used for the crowding ratio. */
+  amount: number | null;
+  /** Benchmark (CSI 800) turnover in yuan, the crowding denominator. */
+  benchmarkAmount: number | null;
+  /** Benchmark closing level. */
+  benchmarkClose: number | null;
+  /** 300ETF implied volatility index (QVIX close). */
+  qvix: number | null;
+}
+
+/** Persisted dividend store, keyed by `${indexCode}|${date}`. */
+export interface DividendStore {
+  updatedAt: string;
+  rows: Record<string, DividendRow>;
+}
+
 /** Frontend-friendly payload written as JSON beside every Excel workbook. */
 export interface CategoryPayload {
   category: Category;

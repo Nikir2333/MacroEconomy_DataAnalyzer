@@ -120,3 +120,64 @@ Fetch it directly from the served `output/` directory. No API or database is inv
 - Local store: `data/positions-store.json`, keyed by `asset|date`.
 - Rolling window: `WINDOW_DAYS = 5 * 365 + 30`, roughly 264 weekly rows per asset. Six annual archives (current year plus previous five) are scanned.
 - Generated data and archives are gitignored; they are reproducible via `npm run update`.
+
+## Stock and Crypto (reserved)
+
+`Stock` is the next milestone and is split into **CN (domestic China)** and **US equity** sub-markets. No source, symbol map, or collector exists yet; do not assume the CFTC schema applies. Individual equities are absent from Legacy COT, so Stock is likely price-only and should reuse the OHLC row shape (`asset / date / open / high / low / close`) with an added market dimension (`CN` / `US`). Decide the category model and validate a working endpoint before touching `config.ts`. `Crypto` remains an empty placeholder.
+
+## Dividend thermometer inputs (separate, weekend-updated pipeline)
+
+A fourth, independent collector stores the raw inputs for a dividend temperature signal. It does **not** touch the CFTC 131-column schema or the weekly OHLC workbooks. Its JSON payload is consumed by the `Stock / 中国红利热度` frontend page; the score is recomputed there from user-adjusted weights.
+
+- Tracked index: CSI Dividend `000922`; crowding denominator: CSI 800 `000906`. Keep both configurable in `config.ts`.
+- Entry point: `npm run dividend` (fetch + merge + export), `npm run dividend:export` (rebuild workbook from the local store, offline).
+- Local store: `data/dividend-store.json`, keyed by `${indexCode}|${date}`, one observation per trading day.
+- Rolling window: `DIVIDEND_WINDOW_DAYS = 5 * 365 + 7`. Rows older than the cutoff are pruned on each fetch.
+- Output folder: `output/Stock/` — dividend is a Stock-category dataset; do not write these files to the output root. `DIVIDEND_OUTPUT_DIR` in `config.ts` is the single source of truth.
+- Workbook: `output/Stock/dividend_temperature.xlsx`, sheets `All`, `dividend_yield`, `bond_yield`, `index_daily`, `qvix`. All sheets share the same 13 columns, date descending, frozen header, ASCII-only names.
+- Validation report: `output/Stock/dividend_backtest_report.txt` (`npm run dividend:backtest`).
+- Browser payload: `output/Stock/dividend.json`, copied by `npm run sync` to `frontend/public/data/dividend.json`. Shape: `{ category: 'Stock', updatedAt, indexCode, benchmarkCode, columns, rows }`, rows are date-ascending and use the same 13 fields as the workbook. It contains **raw inputs only** — no frozen temperature — because the frontend recomputes the score from the current weights.
+- Frontend engine: `frontend/src/lib/dividend-signal.ts` is an exact port of `src/dividend-signal.ts`; a weight change in the UI must produce the same number as the backtest report. Verified by direct row-by-row comparison (1253 rows, zero differences).
+
+Columns: `date, index_code, dividend_yield2, dividend_yield1, pe2, pe_ttm, estimated_yield, bond_yield_10y, close, amount, benchmark_amount, benchmark_close, qvix`. `pe_ttm` (CSIndex perf `peg`) and `estimated_yield` (payout / PE-TTM) are separate from the official `pe2` / `dividend_yield2` and must never overwrite them. Empty cells mean that source did not publish a value for that day; they are left null, never imputed.
+
+Sources and the exact fields used:
+
+| Input | Source | Field / method |
+| --- | --- | --- |
+| Dividend yield + PE | CSIndex legacy `.xls` at `oss-ch.csindex.com.cn/.../indicator/{code}indicator.xls` | `股息率2（计算用股本）D/P2` and `市盈率2 P/E2` — the correct fields for dividend-weighted indices. The sheet only publishes the most recent ~20 trading days, so the store **accumulates across weekly runs**; do not expect full history on day one. |
+| 10Y bond yield | ChinaBond `https://yield.chinabond.com.cn/cbweb-pbc-web/pbc/historyQuery` | HTML table, `中债国债收益率曲线` row, 10-year column (7th number after the date). One request per calendar year because the endpoint rejects spans ≥ 1 year. |
+| Index close / turnover | Eastmoney daily K-line `klt=101`, `fqt=0`, secid `1.000922` | kline fields: `date, open, close, high, low, volume, amount, amplitude`. `amount` is the crowding numerator. |
+| Benchmark close / turnover | Same endpoint, secid `1.000906` | Mapped to `benchmark_amount` / `benchmark_close`; the denominator for the 20-day turnover-share ratio. |
+| Implied volatility | Option forum `http://1.optbbs.com/d/csv/d/k.csv` | 300ETF QVIX block columns 9–12, close is column 12. GBK source but the used fields are ASCII. Values may lag by a few days; `#VALUE!` / blank placeholders are skipped, not stored. |
+
+Fetcher behavior: Node `fetch` first, `curl` fallback, then the last validated raw copy in `data/raw/dividend/` if both fail. A failed source keeps previously stored rows and is reported at the end of the run; it never deletes cached data. Raw downloads are gitignored.
+
+Known limits: the official dividend-yield history is short (~20 days), so a back-filled series is stored alongside it; QVIX does not cover the full window; the pipeline stores raw inputs, not the temperature itself.
+
+### Back-filled dividend yield
+
+`estimated_yield` is derived from the stable payout ratio observed in the official snapshot: payout = D/P2 x P/E2, whose median was ~0.465 over the first 20 days (range 0.463-0.466). For every day with a PE-TTM from the CSIndex perf endpoint, `estimated_yield = payout / pe_ttm x 100`. This assumes a constant payout ratio and is an **estimate**, not an official value. Always prefer `dividend_yield2` when present.
+
+### Reconstructed temperature signal (validation + frontend rendering)
+
+`src/dividend-signal.ts` and `dividend-backtest.ts` implement a **reconstruction**, not the official algorithm. Weights are a starting hypothesis (valuation 0.4 / crowding 0.3 / sentiment 0.3), not published values. All sub-scores are bounded [0,100], higher = hotter, and computed point-in-time with no look-ahead. Validation is run with `npm run dividend:backtest` and reported in `output/Stock/dividend_backtest_report.txt`. Key findings as of 2026-12-11: the 6-month horizon is the only one where composite IC is marginally significant after Newey-West adjustment (IC -0.225, t -2.02); 3M and 12M are not significant. QVIX alone shows a **contrarian** sign (higher fear -> higher forward return), so treating it as a "heat" factor is empirically questionable. Treat all results as descriptive: forward windows overlap heavily and price returns exclude dividends.
+
+### Frontend display contract (Stock / 中国红利热度)
+
+- Route: `#/Stock/cn_dividend_heat`; English name **China Dividend Heat Index (CDHI)**. Asset key stays ASCII.
+- Main pane: CSI Dividend close on the left axis, temperature 0–100 ℃ on the right axis, dashed 20 / 80 threshold lines.
+- Forward pane: `forward[i] = close[i+h] / close[i] - 1`, aligned to the **buy date** `i`; `h = 63 / 126 / 252` trading days for 3M / 6M / 12M. Default **6M** because it is the only marginally significant horizon (IC -0.225, NW-t -2.02). The last `h` rows have no forward value and must stay empty, not be back-filled.
+- QVIX pane: 300ETF QVIX alone, never merged into the temperature line. High QVIX is empirically associated with higher forward returns (contrarian), so it is displayed separately and downweighted rather than treated as a clean heat proxy.
+- Weight presets: **默认 40/30/30** (public three-factor framing) and **推荐 60/20/20** (valuation is the only factor with a consistent sign and the strongest 6M IC; crowding flips sign at 12M; sentiment has ~178 usable days and a questionable QVIX direction). Sliders are raw 0–100 integers and are normalized by their sum before weighting.
+- Coverage: when QVIX or momentum is missing the sentiment leg drops out and the temperature is normalized over the remaining dimensions. The latest row has `coverage = 2`; this is expected, not a bug.
+
+## CFTC Move subchart (frontend-only, descriptive)
+
+This is a display-layer pairing, **not** a stored dataset and **not** a regression:
+
+- `previousFriday(reportDate)` maps a CFTC Tuesday report to the Friday bar of the **previous** week (`2026-12-01` → `2026-11-27`).
+- The four CFTC deltas are `current report values − previous report values` for noncommercial long/short and commercial long/short.
+- Reportable long/short total deltas use `Total Reportable Positions-Long/Short (All)`; noncommercial total adds spreading; commercial total is long + short.
+- Because deltas need two reports, the most recent price week has no paired CFTC report and shows no CFTC Move bar.
+- The hover popup is restricted to the indicator's own pane via `MouseEventParams.paneIndex`.

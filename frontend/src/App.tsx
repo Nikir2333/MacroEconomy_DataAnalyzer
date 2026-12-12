@@ -5,6 +5,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import Sidebar from '@/components/Sidebar';
 import AssetPage from '@/pages/AssetPage';
+import DividendPage from '@/pages/DividendPage';
 
 export default function App() {
   return (
@@ -13,6 +14,7 @@ export default function App() {
       <main className="min-w-0 flex-1 p-6 lg:p-8">
         <Routes>
           <Route path="/" element={<Navigate to="/Commodity/copper" replace />} />
+          <Route path="/Stock/cn_dividend_heat" element={<DividendPage />} />
           <Route path="/:category/:asset" element={<AssetPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

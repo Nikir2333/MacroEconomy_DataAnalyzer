@@ -42,4 +42,16 @@ for (const category of CATEGORIES) {
     }
   }
 }
+// Dividend heat is a daily signal under Stock, but its payload is not a
+// category-positioning file, so it is synced separately from output/Stock.
+const dividendSource = path.join(outputDir, 'Stock', 'dividend.json');
+const dividendTarget = path.join(publicDir, 'dividend.json');
+if (fs.existsSync(dividendSource)) {
+  fs.copyFileSync(dividendSource, dividendTarget);
+  copied += 1;
+  console.log('[sync] dividend.json');
+} else {
+  console.log('[skip] dividend.json (not generated)');
+}
+
 console.log(`[sync] ${copied} payload(s) copied to public/data`);

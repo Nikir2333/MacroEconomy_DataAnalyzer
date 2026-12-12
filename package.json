@@ -12,7 +12,10 @@
     "export": "npm run build && node dist/index.js --export-only",
     "prices": "npm run build && node dist/prices.js",
     "prices:export": "npm run build && node dist/prices.js --export-only",
-    "all": "npm run update && npm run prices"
+    "dividend": "npm run build && node dist/dividend.js",
+    "dividend:export": "npm run build && node dist/dividend.js --export-only",
+    "dividend:backtest": "npm run build && node dist/dividend-backtest.js",
+    "all": "npm run update && npm run prices && npm run dividend"
   },
   "keywords": [
     "CFTC",
@@ -26,7 +29,8 @@
   "dependencies": {
     "adm-zip": "^0.6.1",
     "data-analyzer": "file:",
-    "exceljs": "^4.4.0"
+    "exceljs": "^4.4.0",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@types/adm-zip": "^0.5.8",

@@ -70,3 +70,34 @@ export type IndicatorId =
   | 'stochastic'
   | 'adx'
   | 'cftcPriceMove';
+
+/** Forward-return horizon for the dividend heat chart. 6M is the default
+ * because it is the only horizon with a marginally significant composite IC. */
+export type ForwardHorizon = '3M' | '6M' | '12M';
+
+/** One daily input row of the China Dividend Heat Index. Mirrors the
+ * collector's DividendRow; the score itself is recomputed in the browser. */
+export interface DividendRowPayload {
+  indexCode: string;
+  date: string;
+  dividendYield2: number | null;
+  dividendYield1: number | null;
+  pe2: number | null;
+  peTtm: number | null;
+  estimatedYield: number | null;
+  bondYield10y: number | null;
+  close: number | null;
+  amount: number | null;
+  benchmarkAmount: number | null;
+  benchmarkClose: number | null;
+  qvix: number | null;
+}
+
+export interface DividendPayload {
+  category: 'Stock';
+  updatedAt: string;
+  indexCode: string;
+  benchmarkCode: string;
+  columns: string[];
+  rows: DividendRowPayload[];
+}

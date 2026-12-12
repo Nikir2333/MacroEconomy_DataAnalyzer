@@ -1,0 +1,59 @@
+=== Dividend temperature signal validation ===
+sample: 1217 trading days, 2021-12-06 -> 2026-12-11
+config: weights {"valuation":0.4,"crowding":0.3,"sentiment":0.3}, lookback 250, spread 0-6pp
+
+[0] Look-ahead guard: PASS (date 2026-12-11: partial=71.852 full=71.852)
+
+=== Horizon 3M (63 trading days, 1154 overlapping observations) ===
+  valuation (spread)             IC=-0.224  NW-t=-1.43  n=1154  SUPPORTS (hot -> weak)
+  crowding (turnover share)      IC=-0.035  NW-t=-0.22  n=1134  weak / no signal
+  sentiment (QVIX + momentum)    IC=-0.307  NW-t=-1.26  n=178  SUPPORTS (hot -> weak)
+  composite temperature          IC=-0.149  NW-t=-1.00  n=1154  SUPPORTS (hot -> weak)
+  -- composite layers (cold -> hot) --
+     L1  avg=0.94%  win=56.96%  n=230  temp 4.5..20.8
+     L2  avg=0.94%  win=52.61%  n=230  temp 21.0..30.3
+     L3  avg=1.26%  win=60.00%  n=230  temp 30.4..38.8
+     L4  avg=0.55%  win=49.13%  n=230  temp 38.8..48.5
+     L5  avg=-1.22%  win=38.26%  n=230  temp 48.5..61.5
+     cold-minus-hot spread = 2.16%  (positive means cold outperforms)
+     layer monotonicity IC = -0.700 (expect negative: higher layer -> lower return)
+
+=== Horizon 6M (126 trading days, 1091 overlapping observations) ===
+  valuation (spread)             IC=-0.334  NW-t=-1.88  n=1091  SUPPORTS (hot -> weak)
+  crowding (turnover share)      IC=-0.109  NW-t=-0.72  n=1071  SUPPORTS (hot -> weak)
+  sentiment (QVIX + momentum)    IC=-0.209  NW-t=-0.82  n=178  SUPPORTS (hot -> weak)
+  composite temperature          IC=-0.225  NW-t=-2.02  n=1091  SUPPORTS (hot -> weak)
+  -- composite layers (cold -> hot) --
+     L1  avg=1.15%  win=56.42%  n=218  temp 4.5..21.3
+     L2  avg=2.51%  win=63.76%  n=218  temp 21.3..30.5
+     L3  avg=1.74%  win=61.47%  n=218  temp 30.6..39.8
+     L4  avg=0.91%  win=56.42%  n=218  temp 39.8..49.0
+     L5  avg=-1.94%  win=29.82%  n=218  temp 49.1..61.9
+     cold-minus-hot spread = 3.09%  (positive means cold outperforms)
+     layer monotonicity IC = -0.700 (expect negative: higher layer -> lower return)
+
+=== Horizon 12M (252 trading days, 965 overlapping observations) ===
+  valuation (spread)             IC=-0.234  NW-t=-1.76  n=965  SUPPORTS (hot -> weak)
+  crowding (turnover share)      IC=0.022  NW-t=0.25  n=945  weak / no signal
+  sentiment (QVIX + momentum)    IC=-0.200  NW-t=-1.03  n=162  SUPPORTS (hot -> weak)
+  composite temperature          IC=-0.069  NW-t=-1.09  n=965  SUPPORTS (hot -> weak)
+  -- composite layers (cold -> hot) --
+     L1  avg=3.38%  win=78.24%  n=193  temp 4.5..20.6
+     L2  avg=2.76%  win=75.13%  n=193  temp 20.7..30.5
+     L3  avg=1.92%  win=62.18%  n=193  temp 30.6..40.4
+     L4  avg=2.65%  win=66.84%  n=193  temp 40.5..49.8
+     L5  avg=2.73%  win=62.18%  n=193  temp 49.9..62.1
+     cold-minus-hot spread = 0.65%  (positive means cold outperforms)
+     layer monotonicity IC = -0.600 (expect negative: higher layer -> lower return)
+
+=== Sentiment sign check (QVIX alone) ===
+  3M: IC(QVIX, fwd) = -0.459  NW-t=-1.43  n=201  fear -> higher return (contrarian)
+  6M: IC(QVIX, fwd) = -0.171  NW-t=-0.60  n=201  fear -> higher return (contrarian)
+  12M: IC(QVIX, fwd) = -0.189  NW-t=-1.30  n=184  fear -> higher return (contrarian)
+
+=== Caveats ===
+  - Forward windows overlap: 126-day horizon on daily data yields ~10 independent samples over 5 years, not 1000.
+  - IC values here are descriptive. Significance requires Newey-West adjusted standard errors.
+  - Dividend yield before late 2026 is back-filled from payout/PE and assumes a stable payout ratio.
+  - Price returns exclude dividends; a full total-return comparison needs an index total-return series.
+  - QVIX covers only ~223 days; sentiment rows outside that window fall back to 2 dimensions.

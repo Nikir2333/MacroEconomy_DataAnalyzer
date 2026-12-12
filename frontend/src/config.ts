@@ -1,7 +1,7 @@
 // Central configuration for sidebar navigation and the seven main-chart series.
 // Column names are the exact CFTC legacy headers preserved by the collector.
 
-import type { AssetView, Category, MetricDef, RangeKey } from './types';
+import type { AssetView, Category, ForwardHorizon, MetricDef, RangeKey } from './types';
 
 // FICC top-level tree. Each category maps to a static JSON payload; Stock and
 // Crypto are intentionally empty placeholders until a data source is added.
@@ -27,6 +27,25 @@ export const ASSETS: AssetView[] = [
   { key: 'nzdusd', label: 'NZD', sublabel: 'NZ DOLLAR - CME', category: 'Forex' },
   { key: 'audusd', label: 'AUD', sublabel: 'AUSTRALIAN DOLLAR - CME', category: 'Forex' },
   { key: 'usdcad', label: 'CAD', sublabel: 'CANADIAN DOLLAR - CME', category: 'Forex' },
+  // Stock view: a reconstructed daily signal rather than CFTC positioning.
+  // The label stays Chinese as requested; the English name is kept in the
+  // sublabel so the sidebar still reads cleanly in an ASCII-keyed codebase.
+  {
+    key: 'cn_dividend_heat',
+    label: '中国红利热度',
+    sublabel: 'China Dividend Heat Index · 000922',
+    category: 'Stock',
+  },
+];
+
+export const DIVIDEND_HORIZONS: Array<{
+  key: ForwardHorizon;
+  label: string;
+  days: number;
+}> = [
+  { key: '3M', label: '3M', days: 63 },
+  { key: '6M', label: '6M', days: 126 },
+  { key: '12M', label: '12M', days: 252 },
 ];
 
 // Column helpers: values arrive as strings or numbers; blank cells become 0.

@@ -2,10 +2,11 @@
 // weekly price JSON per category into output/<Category>/; sync-data.mjs copies
 // both into public/data. Fetching static assets removes the need for an API.
 
-import type { Category, CategoryPayload, PricePayload } from '../types';
+import type { Category, CategoryPayload, DividendPayload, PricePayload } from '../types';
 
 const payloadCache = new Map<Category, Promise<CategoryPayload>>();
 const priceCache = new Map<Category, Promise<PricePayload>>();
+let dividendCache: Promise<DividendPayload> | null = null;
 
 export function loadPayload(category: Category): Promise<CategoryPayload> {
   if (!payloadCache.has(category)) {
@@ -35,4 +36,19 @@ export function loadPricePayload(category: Category): Promise<PricePayload> {
     priceCache.set(category, request);
   }
   return priceCache.get(category)!;
+}
+
+/** Daily dividend inputs. Written by `npm run dividend` and copied by `npm run sync`. */
+export function loadDividendPayload(): Promise<DividendPayload> {
+  if (!dividendCache) {
+    dividendCache = fetch(`${import.meta.env.BASE_URL}data/dividend.json`).then((response) => {
+      if (!response.ok) {
+        throw new Error(
+          `Dividend payload not found (${response.status}). Run \`npm run dividend\` first.`,
+        );
+      }
+      return response.json() as Promise<DividendPayload>;
+    });
+  }
+  return dividendCache;
 }
