@@ -101,3 +101,65 @@ export interface DividendPayload {
   columns: string[];
   rows: DividendRowPayload[];
 }
+
+/** One monthly HSI + HK M2 row. Derived yoy/pulse come from the collector,
+ * which keeps a 15-month warm-up for the t-12 / t-15 bases. */
+export interface HkM2RowPayload {
+  month: string;
+  date: string;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  close: number | null;
+  m1_hkd: number | null;
+  m1_fc: number | null;
+  m1_total: number | null;
+  m2_hkd: number | null;
+  m2_fc: number | null;
+  m2_total: number | null;
+  m3_hkd: number | null;
+  m3_fc: number | null;
+  m3_total: number | null;
+  m2_yoy: number | null;
+  m2_pulse: number | null;
+}
+
+export interface HkM2Payload {
+  title: string;
+  updatedAt: string;
+  windowYears: number;
+  columns: string[];
+  rows: HkM2RowPayload[];
+}
+
+/** One monthly HSI / Hong Kong M2 row. Mirrors the collector's HkM2Row;
+ * raw HKMA columns are kept verbatim and the two derived columns arrive
+ * precomputed from the store (they rely on warm-up months not in this file). */
+export interface HkM2RowPayload {
+  month: string;
+  date: string;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  close: number | null;
+  m1_hkd: number | null;
+  m1_fc: number | null;
+  m1_total: number | null;
+  m2_hkd: number | null;
+  m2_fc: number | null;
+  m2_total: number | null;
+  m3_hkd: number | null;
+  m3_fc: number | null;
+  m3_total: number | null;
+  m2_yoy: number | null;
+  m2_pulse: number | null;
+}
+
+/** Static monthly payload written by `npm run hk-m2` and copied by `npm run sync`. */
+export interface HkM2Payload {
+  title: string;
+  updatedAt: string;
+  windowYears: number;
+  columns: string[];
+  rows: HkM2RowPayload[];
+}

@@ -121,6 +121,37 @@ export interface DividendStore {
   rows: Record<string, DividendRow>;
 }
 
+/** One month joining HSI monthly OHLC with HKMA money-supply originals. */
+export interface HkM2Row {
+  /** Month key in ISO form yyyy-mm (the join key for both sources). */
+  month: string;
+  /** HSI monthly bar: month-end trading date, ISO yyyy-mm-dd. */
+  date: string;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  close: number | null;
+  /** HKMA raw fields, names verbatim from the API (HK$ million). */
+  m1_hkd: number | null;
+  m1_fc: number | null;
+  m1_total: number | null;
+  m2_hkd: number | null;
+  m2_fc: number | null;
+  m2_total: number | null;
+  m3_hkd: number | null;
+  m3_fc: number | null;
+  m3_total: number | null;
+  /** Derived: M2 yoy in percent, and its 3-month change (the "pulse"). */
+  m2_yoy: number | null;
+  m2_pulse: number | null;
+}
+
+/** Persisted monthly store keyed by yyyy-mm, holding raw source values only. */
+export interface HkM2Store {
+  updatedAt: string;
+  rows: Record<string, Omit<HkM2Row, 'm2_yoy' | 'm2_pulse'>>;
+}
+
 /** Frontend-friendly payload written as JSON beside every Excel workbook. */
 export interface CategoryPayload {
   category: Category;

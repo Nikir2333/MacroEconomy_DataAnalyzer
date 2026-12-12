@@ -42,16 +42,22 @@ for (const category of CATEGORIES) {
     }
   }
 }
-// Dividend heat is a daily signal under Stock, but its payload is not a
-// category-positioning file, so it is synced separately from output/Stock.
-const dividendSource = path.join(outputDir, 'Stock', 'dividend.json');
-const dividendTarget = path.join(publicDir, 'dividend.json');
-if (fs.existsSync(dividendSource)) {
-  fs.copyFileSync(dividendSource, dividendTarget);
-  copied += 1;
-  console.log('[sync] dividend.json');
-} else {
-  console.log('[skip] dividend.json (not generated)');
+// Dividend heat and HSI/HK M2 are both under Stock, but their payloads are not
+// category-positioning files, so they are synced separately from output/Stock.
+const stockPayloads = [
+  { source: 'dividend.json', target: 'dividend.json' },
+  { source: 'hk_m2.json', target: 'hk_m2.json' },
+];
+for (const item of stockPayloads) {
+  const source = path.join(outputDir, 'Stock', item.source);
+  const target = path.join(publicDir, item.target);
+  if (fs.existsSync(source)) {
+    fs.copyFileSync(source, target);
+    copied += 1;
+    console.log(`[sync] ${item.target}`);
+  } else {
+    console.log(`[skip] ${item.target} (not generated)`);
+  }
 }
 
 console.log(`[sync] ${copied} payload(s) copied to public/data`);

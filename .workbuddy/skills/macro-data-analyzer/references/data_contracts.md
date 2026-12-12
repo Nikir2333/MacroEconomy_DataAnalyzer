@@ -181,3 +181,44 @@ This is a display-layer pairing, **not** a stored dataset and **not** a regressi
 - Reportable long/short total deltas use `Total Reportable Positions-Long/Short (All)`; noncommercial total adds spreading; commercial total is long + short.
 - Because deltas need two reports, the most recent price week has no paired CFTC report and shows no CFTC Move bar.
 - The hover popup is restricted to the indicator's own pane via `MouseEventParams.paneIndex`.
+
+## HSI / Hong Kong M2 monthly contract (Stock, long-cycle)
+
+A fifth, independent collector. It is a raw-data join with two appended derived columns for watching long-cycle turning points in the Hang Seng Index against HKD liquidity conditions. It is neither the CFTC 131-column schema, the weekly OHLC workbooks, nor the dividend signal. The JSON is consumed by the frontend page `#/Stock/hsi_hkd_pulse` (see below).
+
+- Join key: month `yyyy-mm`. One row per month, ordered month-descending.
+- Entry point: `npm run hk-m2` (fetch + merge + derive + export), `npm run hk-m2:export` (rebuild from the local store, offline).
+- Local store: `data/hk-m2-store.json`, keyed by `yyyy-mm`, holding raw source columns only. Incoming rows overwrite old ones for the same month.
+- Rolling window: `HSI_M2_WINDOW_DAYS = 5 * 365 + 40`. The store keeps an extra **15-month warm-up** beyond the export window so the t-12 (yoy) and t-15 (pulse base) months survive for the oldest exported row; warm-up is trimmed only at export. Current build exports ~63 months.
+- Output folder: `output/Stock/`. Workbook `output/Stock/hk_m2.xlsx` with sheets `All` (full joined view), `hsi` (monthly OHLC only), `m2` (HKMA originals + derived columns only). Header is bold/frozen with an autofilter; all sheet and column names are ASCII.
+- Browser payload: `output/Stock/hk_m2.json`. Shape: `{ title, updatedAt, windowYears: 5, columns, rows }`, rows are month-descending and use the same 17 columns as the `All` sheet. It contains raw values plus the two derived columns — no frozen signal.
+- Validation: `node .workbuddy/skills/macro-data-analyzer/scripts/verify_hk_m2.js` checks the three sheets, month-descending order and uniqueness, 5-year row count, column completeness, OHLC sanity and numeric cell types, JSON/Excel row-count match, and that derived columns are numeric-or-null with non-trivial pulse values.
+
+Columns (17, in order): `month, date, open, high, low, close, m1_hkd, m1_fc, m1_total, m2_hkd, m2_fc, m2_total, m3_hkd, m3_fc, m3_total, m2_yoy, m2_pulse`. `date` is the month-end trading date of the HSI bar (fallback `${month}-01` when HKMA has data but HSI does not). `m*_hkd` are Hong Kong-dollar components, `m*_fc` foreign-currency components, `m*_total` the totals, all in HK$ million and stored verbatim from the API.
+
+Sources and the exact fields used:
+
+| Input | Source | Field / method |
+| --- | --- | --- |
+| HSI monthly OHLC | Eastmoney `https://push2his.eastmoney.com/api/qt/stock/kline/get` with `secid=100.HSI`, `klt=103`, `fqt=0` | klines `f51..f55` = `date, close, open, high, low` (note the close-before-open order); keyed by `date.slice(0,7)`. |
+| HKMA money supply | `https://api.hkma.gov.hk/public/market-data-and-statistics/monthly-statistical-bulletin/money/supply-unadjusted-fc` | Query `?segment=new|old&offset=<n>`, paged 100 at a time. `segment=old` reaches back to 1994, `segment=new` covers 2018-07 onward; deduped by `end_of_month`. Use `supply-unadjusted-fc` — the `monetary-statistics` endpoint mixes in `yyyy-00` annual rows. Fields: `m1_hkd, m1_fc, m1_total, m2_hkd, m2_fc, m2_total, m3_hkd, m3_fc, m3_total`. |
+
+Fetcher behavior: Node `fetch` first, `curl` fallback, then the last validated raw response in `data/raw/hk-m2/` if both fail. A failed source keeps previously stored rows and is reported at the end of the run; it never deletes cached data. Raw downloads are gitignored.
+
+### Derived columns
+
+Computed point-in-time from raw `m2_hkd` only, never written back into the store, and appended at export:
+
+- `m2_yoy[t] = (m2_hkd[t] / m2_hkd[t-12] - 1) * 100` — 12-month growth of HK-dollar M2.
+- `m2_pulse[t] = m2_yoy[t] - m2_yoy[t-3]` — change of that growth rate over one quarter (acceleration).
+
+Both are null when the required base month is missing. The most recent `m2_hkd` months are intentionally null because HKMA publishes money supply with a lag; these rows still carry HSI OHLC and are never back-filled. Treat the dataset as descriptive: `m2_yoy` / `m2_pulse` are long-cycle context for HSI, not a trading signal or a regression/residual model.
+
+### Frontend display contract (Stock / HSI-HKD脉冲)
+
+- Route: `#/Stock/hsi_hkd_pulse`; English name **HSI / HKD Liquidity Pulse**. Asset key stays ASCII. Sidebar label stays Chinese as requested.
+- Payload: `public/data/hk_m2.json`, copied from `output/Stock/hk_m2.json` by `npm run sync` in the same Stock block as `dividend.json`. Loader `loadHkM2Payload()` caches the request.
+- Main pane: HSI monthly close (left value axis) + `m2_yoy` (right value axis, dashed line), dual axes, month category X axis. Sub pane: `m2_pulse` diverging bars, red for ≥ 0 (acceleration) and blue for < 0 (deceleration), with a zero markLine.
+- Range: **1Y / 3Y / 5Y** mutually exclusive, default **5Y**; implemented by slicing the month key against a cutoff derived from the latest month. It does **not** recompute the derived columns — those depend on 15 warm-up months not present in the payload.
+- Tooltip: axis-triggered, linked across both X axes; shows month, HSI close, `m2_yoy` (%), `m2_pulse` (pp), and raw `m2_hkd` (HK$ million). Null HKMA values render as `—`, never imputed.
+- The 15-month warm-up exists only in the collector store; the payload and page show the five-year export window. Latest `m2_hkd` / `m2_yoy` / `m2_pulse` may be null — this is a publishing lag, not a bug.

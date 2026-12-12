@@ -15,7 +15,9 @@
     "dividend": "npm run build && node dist/dividend.js",
     "dividend:export": "npm run build && node dist/dividend.js --export-only",
     "dividend:backtest": "npm run build && node dist/dividend-backtest.js",
-    "all": "npm run update && npm run prices && npm run dividend"
+    "hk-m2": "npm run build && node dist/hk-m2.js",
+    "hk-m2:export": "npm run build && node dist/hk-m2.js --export",
+    "all": "npm run update && npm run prices && npm run dividend && npm run hk-m2"
   },
   "keywords": [
     "CFTC",

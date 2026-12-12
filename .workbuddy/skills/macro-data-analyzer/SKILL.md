@@ -3,7 +3,7 @@
 ---
 
 name: macro-data-analyzer
-description: This skill should be used when updating weekly CFTC positioning data, weekly OHLC price data, or dividend thermometer inputs, adding assets or categories to the MacroEconomy DataAnalyzer repository (including the Stock dividend heat page and the upcoming Stock CN / Stock US price split), validating generated Excel/JSON outputs, or wiring those outputs into a React chart frontend. It provides the data contracts, update workflows, the CFTC Move and dividend heat subchart conventions, and known pitfalls of the TypeScript/Node.js collectors.
+description: This skill should be used when updating weekly CFTC positioning data, weekly OHLC price data, dividend thermometer inputs, or the monthly HSI / Hong Kong M2 pulse dataset, adding assets or categories to the MacroEconomy DataAnalyzer repository (including the Stock dividend heat page and the upcoming Stock CN / Stock US price split), validating generated Excel/JSON outputs, or wiring those outputs into a React chart frontend. It provides the data contracts, update workflows, the CFTC Move and dividend heat subchart conventions, and known pitfalls of the TypeScript/Node.js collectors.
 agent_created: true
 
 ---
@@ -14,12 +14,13 @@ agent_created: true
 
 Maintain two independent weekly pipelines in the `MacroEconomy_DataAnalyzer` repository, both TypeScript on Node.js. The CFTC collector downloads official Legacy COT annual ZIPs and extracts positioning fields. The price collector retrieves weekly OHLC bars from market-data providers and writes separate `*_prices.xlsx` workbooks. Each keeps a rolling five-year window and writes one Excel workbook plus one static JSON payload per category.
 
-**Current state:** Commodity (gold, silver, copper, wti) and Forex (usd, eurusd, gbpusd, usdjpy, audusd, nzdusd, usdcad) are complete end to end. A separate dividend-thermometer pipeline stores daily inputs in `output/Stock/dividend_temperature.xlsx` and `output/Stock/dividend.json`, and the reconstructed signal is rendered under `Stock` as **中国红利热度 / China Dividend Heat Index (CDHI)** with adjustable weights, a 6M default forward-return pane and a separate QVIX pane. The CN/US equity price collector is still pending; `Crypto` is untouched. Local changes are not yet committed/pushed.
+**Current state:** Commodity (gold, silver, copper, wti) and Forex (usd, eurusd, gbpusd, usdjpy, audusd, nzdusd, usdcad) are complete end to end. A separate dividend-thermometer pipeline stores daily inputs in `output/Stock/dividend_temperature.xlsx` and `output/Stock/dividend.json`, and the reconstructed signal is rendered under `Stock` as **中国红利热度 / China Dividend Heat Index (CDHI)** with adjustable weights, a 6M default forward-return pane and a separate QVIX pane. A monthly **HSI / Hong Kong M2 pulse** dataset joins HKMA money supply with HSI OHLC into `output/Stock/hk_m2.xlsx` / `hk_m2.json`, rendered under Stock as **HSI-HKD脉冲** (`#/Stock/hsi_hkd_pulse`, 1Y/3Y/5Y). The CN/US equity price collector is still pending; `Crypto` is untouched. Local changes are not yet committed/pushed.
 
 ## When to Use This Skill
 
 - Refresh weekly positioning data or recover from a failed download.
 - Refresh weekly OHLC data, including the five-year window and weekend cutoff.
+- Refresh the monthly HSI / Hong Kong M2 pulse dataset or recover from a failed HKMA/Eastmoney fetch.
 - Add a new contract, a new category folder, or a new output field.
 - Verify that generated workbooks and JSON payloads are complete and correctly ordered.
 - Build a React chart view on top of the generated JSON without an API layer.
@@ -80,6 +81,18 @@ node .workbuddy/skills/macro-data-analyzer/scripts/verify_dividend.js
 
 Four inputs, merged by `${indexCode}|${date}` into one daily row: CSIndex dividend yield (D/P2 field, not D/P1) and PE2 from a legacy `.xls` that only publishes the latest ~20 trading days; ChinaBond 10Y treasury yield from a per-year HTML table; Eastmoney daily close/amount for CSI Dividend (000922) and CSI 800 (000906); and 300ETF QVIX from the option-forum CSV. The CSIndex history is short on first run and **accumulates across weekly runs** — do not expect five years of dividend yield on day one. QVIX publishes with a lag; missing values stay null. See `references/data_contracts.md` for exact URLs and fields.
 
+### 2d. Update the HSI / Hong Kong M2 pulse (monthly)
+
+A separate **monthly, long-cycle** dataset under `Stock`, updated on the same weekend cadence. It is a raw-data join with two appended derived columns — not a CFTC page and not a reconstructed signal. The frontend page `#/Stock/hsi_hkd_pulse` (`HSI-HKD脉冲`) reads `public/data/hk_m2.json`, which `npm run sync` copies from `output/Stock/`; the two derived columns are displayed as-is, never recomputed in the browser. Run from the repository root:
+
+```bash
+npm run hk-m2          # fetch HKMA + Eastmoney, join, derive, export
+npm run hk-m2:export   # rebuild from data/hk-m2-store.json, no network
+node .workbuddy/skills/macro-data-analyzer/scripts/verify_hk_m2.js
+```
+
+Two sources merged by month key `yyyy-mm`: HKMA `supply-unadjusted-fc` money supply (`segment=new` 2018-07 onward plus `segment=old` back to 1994, paged 100 at a time, deduped by `end_of_month`) and Eastmoney monthly HSI K-lines (`secid=100.HSI`, `klt=103`). Raw HSI OHLC and HKMA `m1_*`/`m2_*`/`m3_*` (HK$ million) are preserved verbatim. Two derived columns are appended point-in-time: `m2_yoy = (m2_hkd[t] / m2_hkd[t-12] - 1) * 100` and `m2_pulse = m2_yoy[t] - m2_yoy[t-3]` (one-quarter acceleration). The store keeps a 15-month warm-up beyond the five-year export window so the t-12/t-15 bases survive for the oldest exported row; warm-up is trimmed at export (~63 rows). Latest HKMA months are null by design — money supply publishes with a lag; never impute them. Raw responses are cached under `data/raw/hk-m2/` and reused on a failed fetch, matching the CFTC resilience pattern. See `references/data_contracts.md` for exact fields and column layout.
+
 ### 3. Add a contract
 
 Edit `config.ts` and append an entry to the `ASSETS` array:
@@ -115,6 +128,10 @@ In the bundled frontend (`frontend/`), JSON payloads are copied into `public/dat
 ### 7. Maintain the Stock dividend heat page
 
 `#/Stock/cn_dividend_heat` (**中国红利热度 / China Dividend Heat Index, CDHI**) is a daily reconstructed-signal view, not a CFTC page. `frontend/src/lib/dividend-signal.ts` must stay numerically identical to `src/dividend-signal.ts` (verified row-by-row after changes). The score is never stored: sliders change the three weights and the parent recomputes the temperature. Keep **默认 40/30/30** and **推荐 60/20/20** presets and their documented rationale; default forward horizon is **6M** (only marginally significant, IC -0.225 / NW-t -2.02); QVIX stays in its own pane and is not treated as a clean heat proxy. `output/Stock/dividend.json` is synced by `npm run sync`; never add a temperature column to that payload.
+
+### 7b. Maintain the Stock HSI-HKD pulse page
+
+`#/Stock/hsi_hkd_pulse` (**HSI-HKD脉冲** / HSI / HKD Liquidity Pulse) is a monthly long-cycle view, not a CFTC or signal page. `frontend/src/components/HkM2Chart.tsx` is a two-pane ECharts chart: HSI monthly close (left axis) vs HK-dollar M2 yoy (right axis), plus a diverging bar pane for `m2_pulse` (red acceleration / blue deceleration, zero line). The 1Y/3Y/5Y `ToggleGroup` re-slices month keys only; it never recomputes yoy/pulse — those arrive from the collector and depend on 15 warm-up months absent from the payload. The shared tooltip reads a `detailByMonth` map and shows `—` for null HKMA values. `frontend/src/pages/HkM2Page.tsx` loads the payload via `loadHkM2Payload()` and embeds methodology/source/caveat panels. `sync-data.mjs` copies `output/Stock/hk_m2.json` into `public/data/hk_m2.json` in the same Stock block as `dividend.json`. Do not claim this is a trading signal; the latest HKMA months are null by design (publishing lag).
 
 ### 8. Plan the Stock price category (CN + US)
 
@@ -160,3 +177,4 @@ Update `config.ts`, `frontend/src/config.ts`, `references/data_contracts.md`, an
 - `verify_output.js` — deterministic validator for CFTC Excel and JSON files.
 - `verify_prices.js` — deterministic validator for weekly OHLC Excel and JSON files.
 - `verify_dividend.js` — deterministic validator for the dividend thermometer input workbook and store.
+- `verify_hk_m2.js` — deterministic validator for the monthly HSI/HK M2 workbook (sheets, month order, numeric types, derived `m2_yoy`/`m2_pulse`).

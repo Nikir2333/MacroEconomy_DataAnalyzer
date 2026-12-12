@@ -220,6 +220,19 @@ const DIVIDEND_JSON_FILE = path.join(DIVIDEND_OUTPUT_DIR, 'dividend.json');
 // depends on a shell redirect that could place it at the output root.
 const DIVIDEND_BACKTEST_REPORT_FILE = path.join(DIVIDEND_OUTPUT_DIR, 'dividend_backtest_report.txt');
 
+// HSI vs Hong Kong M2 (long-cycle turning points). Monthly grain because M2 is
+// only published monthly; HSI uses Eastmoney monthly bars aligned to month end.
+// Stored under Stock/ in its own workbook, never mixed with CFTC positioning.
+const HSI_M2_WINDOW_DAYS = WINDOW_YEARS * 365 + 40;
+const HSI_EASTMONEY_SECID = '100.HSI';
+const HKMA_M2_URL = 'https://api.hkma.gov.hk/public/market-data-and-statistics/monthly-statistical-bulletin/money/supply-unadjusted-fc';
+const HKMA_M2_SEGMENTS = ['new', 'old'] as const;
+const HSI_M2_OUTPUT_DIR = path.join(OUTPUT_DIR, 'Stock');
+const HSI_M2_XLSX_FILE = path.join(HSI_M2_OUTPUT_DIR, 'hk_m2.xlsx');
+const HSI_M2_JSON_FILE = path.join(HSI_M2_OUTPUT_DIR, 'hk_m2.json');
+const HSI_M2_STORE_FILE = path.join(DATA_DIR, 'hk-m2-store.json');
+const HSI_M2_RAW_DIR = path.join(DATA_DIR, 'raw', 'hk-m2');
+
 // CSIndex serves the official valuation sheet as a legacy .xls (recent ~20
 // trading days only). dividend_yield2 is the correct field for dividend-weighted indices.
 const CSINDEX_INDICATOR_URL =
@@ -267,6 +280,15 @@ export {
   DIVIDEND_OUTPUT_FILE,
   DIVIDEND_JSON_FILE,
   DIVIDEND_BACKTEST_REPORT_FILE,
+  HSI_M2_WINDOW_DAYS,
+  HSI_EASTMONEY_SECID,
+  HKMA_M2_URL,
+  HKMA_M2_SEGMENTS,
+  HSI_M2_OUTPUT_DIR,
+  HSI_M2_XLSX_FILE,
+  HSI_M2_JSON_FILE,
+  HSI_M2_STORE_FILE,
+  HSI_M2_RAW_DIR,
   CSINDEX_INDICATOR_URL,
   CHINABOND_HISTORY_URL,
   QVIX_CSV_URL,

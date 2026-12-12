@@ -2,11 +2,18 @@
 // weekly price JSON per category into output/<Category>/; sync-data.mjs copies
 // both into public/data. Fetching static assets removes the need for an API.
 
-import type { Category, CategoryPayload, DividendPayload, PricePayload } from '../types';
+import type {
+  Category,
+  CategoryPayload,
+  DividendPayload,
+  HkM2Payload,
+  PricePayload,
+} from '../types';
 
 const payloadCache = new Map<Category, Promise<CategoryPayload>>();
 const priceCache = new Map<Category, Promise<PricePayload>>();
 let dividendCache: Promise<DividendPayload> | null = null;
+let hkM2Cache: Promise<HkM2Payload> | null = null;
 
 export function loadPayload(category: Category): Promise<CategoryPayload> {
   if (!payloadCache.has(category)) {
@@ -51,4 +58,19 @@ export function loadDividendPayload(): Promise<DividendPayload> {
     });
   }
   return dividendCache;
+}
+
+/** Monthly HSI / HK M2 pulse inputs. Written by `npm run hk-m2` and copied by `npm run sync`. */
+export function loadHkM2Payload(): Promise<HkM2Payload> {
+  if (!hkM2Cache) {
+    hkM2Cache = fetch(`${import.meta.env.BASE_URL}data/hk_m2.json`).then((response) => {
+      if (!response.ok) {
+        throw new Error(
+          `HK M2 payload not found (${response.status}). Run \`npm run hk-m2\` first.`,
+        );
+      }
+      return response.json() as Promise<HkM2Payload>;
+    });
+  }
+  return hkM2Cache;
 }

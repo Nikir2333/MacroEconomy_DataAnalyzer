@@ -36,6 +36,12 @@ export const ASSETS: AssetView[] = [
     sublabel: 'China Dividend Heat Index · 000922',
     category: 'Stock',
   },
+  {
+    key: 'hsi_hkd_pulse',
+    label: 'HSI-HKD脉冲',
+    sublabel: 'HK M2 Pulse · monthly',
+    category: 'Stock',
+  },
 ];
 
 export const DIVIDEND_HORIZONS: Array<{
