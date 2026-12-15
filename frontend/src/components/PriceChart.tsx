@@ -14,7 +14,7 @@ import {
 } from "lightweight-charts";
 import type { ISeriesApi, MouseEventParams } from "lightweight-charts";
 import { ChartBar, ChartCandlestick, ChartNoAxesCombined } from "lucide-react";
-import { RANGES } from "@/config";
+import { ASSETS, RANGES } from "@/config";
 import { cutoffDate } from "@/lib/date";
 import {
   computeCftcPriceMove,
@@ -94,6 +94,7 @@ function DetailRow({
 }
 
 export default function PriceChart({ payload, positionPayload, asset }: Props) {
+  const assetLabel = ASSETS.find((item) => item.key === asset)?.label ?? asset;
   const containerRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<HoverState | null>(null);
   const chartType = usePriceChartStore((state) => state.chartType);
@@ -469,8 +470,9 @@ export default function PriceChart({ payload, positionPayload, asset }: Props) {
       </CardHeader>
 
       <CardContent className="px-5 pb-5 pt-4">
-        <div className="mb-3 flex items-center justify-between text-[11px] text-muted-foreground">
-          <span>
+        <div className="mb-3 flex items-center justify-between gap-3 text-[11px] text-muted-foreground">
+          <span className="font-medium text-foreground">{assetLabel}</span>
+          <span className="mr-auto">
             {visible.length
               ? `${visible[0].date} → ${visible[visible.length - 1].date}`
               : "no data"}

@@ -59,6 +59,45 @@ export interface PricePayload {
   rows: PriceBar[];
 }
 
+/** One completed-session A-share daily bar. Volume is reported in 手 (lots). */
+export interface EquityDailyBar {
+  date: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  amount: number;
+  amplitude: number;
+}
+
+/** Payload returned by the on-demand equity API. */
+export interface EquityDailyPayload {
+  query: string;
+  code: string;
+  name: string;
+  secid: string;
+  adjust: 'none' | 'qfq' | 'hfq';
+  fqt: 0 | 1 | 2;
+  volumeUnit: '手';
+  provider: 'eastmoney' | 'tencent' | 'sina';
+  historyLimited: boolean;
+  updatedAt: string;
+  fetchedMs: number;
+  source: 'network' | 'cache';
+  rows: EquityDailyBar[];
+}
+
+/** One A-share search hit returned by the equity API. */
+export interface EquityMatch {
+  code: string;
+  name: string;
+  secid: string;
+  market: string;
+  securityType: string;
+  classify: string;
+}
+
 /** Main price chart rendering mode. Subcharts are managed independently. */
 export type PriceChartType = 'line' | 'candlestick';
 

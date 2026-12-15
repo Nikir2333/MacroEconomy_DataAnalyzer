@@ -27,6 +27,14 @@ export const ASSETS: AssetView[] = [
   { key: 'nzdusd', label: 'NZD', sublabel: 'NZ DOLLAR - CME', category: 'Forex' },
   { key: 'audusd', label: 'AUD', sublabel: 'AUSTRALIAN DOLLAR - CME', category: 'Forex' },
   { key: 'usdcad', label: 'CAD', sublabel: 'CANADIAN DOLLAR - CME', category: 'Forex' },
+  // On-demand A-share daily OHLCV; routed to its own page rather than the
+  // static CFTC asset page.
+  {
+    key: 'cn_equity_daily',
+    label: 'A股日线',
+    sublabel: 'CN equity · daily OHLCV',
+    category: 'Stock',
+  },
   // Stock view: a reconstructed daily signal rather than CFTC positioning.
   // The label stays Chinese as requested; the English name is kept in the
   // sublabel so the sidebar still reads cleanly in an ASCII-keyed codebase.

@@ -459,7 +459,8 @@ export default function DividendChart({
 
       <CardContent className="px-5 pb-5 pt-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-          <span>
+          <span className="font-medium text-foreground">中国红利热度 · 000922</span>
+          <span className="mr-auto">
             {dates.length
               ? `${dates[0]} → ${dates[dates.length - 1]}`
               : "no data"}

@@ -347,7 +347,8 @@ export default function HkM2Chart({ rows, range, onRangeChange }: Props) {
 
       <CardContent className="px-5 pb-5 pt-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-          <span>
+          <span className="font-medium text-foreground">HSI-HKD脉冲 · 100.HSI</span>
+          <span className="mr-auto">
             {months.length ? `${months[0]} → ${months[months.length - 1]}` : "no data"}
           </span>
           <span className="flex flex-wrap items-center gap-3">

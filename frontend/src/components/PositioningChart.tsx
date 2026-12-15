@@ -11,7 +11,7 @@ import { CanvasRenderer } from 'echarts/renderers';
 import type { EChartsOption } from 'echarts';
 import { LineChart as LineChartIcon } from 'lucide-react';
 import type { CategoryPayload, RangeKey } from '@/types';
-import { METRICS, RANGES } from '@/config';
+import { ASSETS, METRICS, RANGES } from '@/config';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -46,6 +46,8 @@ export default function PositioningChart({
   onToggleMetric,
   onRangeChange,
 }: Props) {
+  const assetLabel = ASSETS.find((item) => item.key === asset)?.label ?? asset;
+
   // Rows are sorted ascending and filtered to the chosen window. The window is
   // anchored on the latest report date in the asset, not the wall clock.
   const rows = useMemo(
@@ -190,8 +192,9 @@ export default function PositioningChart({
       </CardHeader>
 
       <CardContent className="px-5 pb-5 pt-4">
-        <div className="mb-3 flex items-center justify-between text-[11px] text-muted-foreground">
-          <span>
+        <div className="mb-3 flex items-center justify-between gap-3 text-[11px] text-muted-foreground">
+          <span className="font-medium text-foreground">{assetLabel}</span>
+          <span className="mr-auto">
             {visible.length ? `${visible[0].date} → ${visible[visible.length - 1].date}` : 'no data'}
           </span>
           <span>{selected.length} series visible</span>

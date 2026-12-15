@@ -120,7 +120,7 @@ export default function Sidebar() {
 
       <Separator />
       <div className="px-5 py-3 text-[10px] text-muted-foreground">
-        Static JSON payloads · no API server
+        Static payloads · on-demand equity API
       </div>
     </aside>
   );
