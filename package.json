@@ -17,6 +17,10 @@
     "dividend:backtest": "npm run build && node dist/dividend-backtest.js",
     "hk-m2": "npm run build && node dist/hk-m2.js",
     "hk-m2:export": "npm run build && node dist/hk-m2.js --export",
+    "equity": "npm run build && node dist/equity-daily.js",
+    "vv": "npm run build && node dist/vv-momentum.js",
+    "vv:demo": "npm run build && node dist/vv-momentum.js --demo",
+    "equity:app": "npm --prefix frontend run dev",
     "all": "npm run update && npm run prices && npm run dividend && npm run hk-m2"
   },
   "keywords": [

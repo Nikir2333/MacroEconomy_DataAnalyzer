@@ -233,6 +233,13 @@ const HSI_M2_JSON_FILE = path.join(HSI_M2_OUTPUT_DIR, 'hk_m2.json');
 const HSI_M2_STORE_FILE = path.join(DATA_DIR, 'hk-m2-store.json');
 const HSI_M2_RAW_DIR = path.join(DATA_DIR, 'raw', 'hk-m2');
 
+// Value–Volume momentum: stage 1 of the chip-distribution / liquidity-imbalance
+// framework. Shares the Stock output folder with dividend and HSI/M2, but has its
+// own workbook and browser payload so the JSON contract stays independent.
+const VV_OUTPUT_DIR = path.join(OUTPUT_DIR, 'Stock');
+const VV_XLSX_FILE = path.join(VV_OUTPUT_DIR, 'vv_momentum.xlsx');
+const VV_JSON_FILE = path.join(VV_OUTPUT_DIR, 'vv_momentum.json');
+
 // CSIndex serves the official valuation sheet as a legacy .xls (recent ~20
 // trading days only). dividend_yield2 is the correct field for dividend-weighted indices.
 const CSINDEX_INDICATOR_URL =
@@ -289,6 +296,9 @@ export {
   HSI_M2_JSON_FILE,
   HSI_M2_STORE_FILE,
   HSI_M2_RAW_DIR,
+  VV_OUTPUT_DIR,
+  VV_XLSX_FILE,
+  VV_JSON_FILE,
   CSINDEX_INDICATOR_URL,
   CHINABOND_HISTORY_URL,
   QVIX_CSV_URL,

@@ -4,7 +4,7 @@ A minimal, reproducible pipeline for **weekly CFTC positioning data** and **week
 
 This repository is the baseline macro data layer plus a static chart frontend: no database, no API server, no third-party market-data vendor.
 
-**Stage status:** Commodity and Forex are complete end to end (CFTC positioning + weekly price + frontend charts). `Stock` now contains a daily **China Dividend Heat Index (中国红利热度)** reconstructed-signal page and a monthly **HSI / Hong Kong M2 pulse** long-cycle dataset; the CN/US equity price collector is still pending. `Crypto` remains a placeholder. See [Current status and next steps](#current-status-and-next-steps).
+**Stage status:** Commodity and Forex are complete end to end (CFTC positioning + weekly price + frontend charts). `Stock` now contains a daily **China Dividend Heat Index (中国红利热度)** reconstructed-signal page, a monthly **HSI / Hong Kong M2 pulse** long-cycle dataset, and a daily **Value–Volume momentum** calculation layer (Node-only, frontend pending); the CN/US equity price collector is still pending. `Crypto` remains a placeholder. See [Current status and next steps](#current-status-and-next-steps).
 
 ## Data coverage
 
@@ -12,7 +12,7 @@ This repository is the baseline macro data layer plus a static chart frontend: n
 | --- | --- | --- |
 | Commodity | gold, silver, copper, WTI crude | Legacy COT (Commercial / Noncommercial) |
 | Forex | USD, EUR, GBP, JPY, NZD, AUD, CAD | Legacy COT (Commercial / Noncommercial) |
-| Stock | **中国红利热度 / China Dividend Heat Index (000922)** · **HSI / HK M2 pulse** (monthly) · CN/US price data pending | reconstructed daily three-factor signal + HKMA money supply, not CFTC |
+| Stock | **中国红利热度 / China Dividend Heat Index (000922)** · **HSI / HK M2 pulse** (monthly) · **Value–Volume momentum** (daily) · CN/US price data pending | reconstructed daily three-factor signal + HKMA money supply + price-derived push efficiency, not CFTC |
 | Crypto | *reserved* | no source configured yet |
 
 - **Source**: official CFTC annual archives at `https://www.cftc.gov/files/dea/history/deacot<year>.zip`
@@ -41,6 +41,43 @@ A separate **monthly, long-cycle** dataset under `Stock`, built to watch turning
 - **Columns**: raw HSI `open/high/low/close` and HKMA `m1_*`, `m2_*`, `m3_*` are kept verbatim (HK$ million); two derived columns are appended: `m2_yoy = (m2_hkd[t] / m2_hkd[t-12] - 1) x 100` and `m2_pulse = m2_yoy[t] - m2_yoy[t-3]` (one-quarter acceleration). Latest `m2_hkd` months may be null — HKMA publishes with a lag; these stay null, never imputed.
 - **Files**: a single workbook `output/Stock/hk_m2.xlsx` (sheets `All` / `hsi` / `m2`) plus `output/Stock/hk_m2.json`. Local store `data/hk-m2-store.json`, raw responses cached under `data/raw/hk-m2/`.
 - **Validation**: `node .workbuddy/skills/macro-data-analyzer/scripts/verify_hk_m2.js` checks sheets, month-descending order, numeric types, JSON/Excel consistency, and the derived-column identities.
+
+## Value–Volume momentum (stock, stage 1)
+
+A **pure calculation layer** for the "chip distribution + incomplete liquidity equilibrium" framework, ported from an early `ValueVolume_analyse.py` idea. It measures how much price movement a given amount of money can push, then classifies each session into a chip/liquidity state. It is **descriptive, not a trading signal**: there is no backtest, no return prediction, and no chip-distribution chart data yet. Stage 2 (同花顺筹码分布: 获利比例 / 平均成本 / 90% 集中度) is deliberately not wired in; `vv_momentum.json` is the contract it will consume.
+
+### Formulas and decision rules
+
+| Layer | Field | Definition | Reading |
+| --- | --- | --- | --- |
+| L1 | `valuePct` | `(high - low) / close` | Realised intraday range per unit price — the range-based volatility proxy used by the original script. |
+| L1 | `vvUnit` | `volume / valuePct / 10000` | Old口径: lots (万手) needed per unit of range. Kept only for reconciliation with the old workbook. |
+| L1 | `pushEff` | `valuePct * 10000 / volume` | **Core**: range pushed per 10k lots. Higher = less money needed to move price = lighter float / stronger momentum. It is the inverse of `vvUnit`. |
+| L1 | `closePos` | `(close - low) / (high - low)` | Daily-level proxy for intraday buy/sell skew. Close near 1 = buyers controlled the session; near 0 = sellers did. `0.5` for a zero-range bar. |
+| L2 | `ampZ` | `(valuePct - mean60) / std60` | All statistics use **the 60 sessions before t only** (sample std, n-1). `|z| > 1` marks an abnormal bar, matching the original note about "收盘落在一倍标准差以内为常态日K". No full-sample statistic is ever used for a judgement. |
+| L2 | `volRatio` | `volume / median60(volume)` | Displayed liquidity ratio. It is **not** used for state judgement. |
+| L3 | `pushRank` / `liqRank` | percentile of today's value within the prior 60 values, `>=0.6` high / `<=0.4` low | Percentiles are computed on a single, consistent unit: `pushEff`, and either `turnoverRate` (when present) or raw `volume` (手). |
+| L3 | `quadrant` | `push × liquidity` | `volume_driven_move` (strong+active), `locked_float_push` (strong+quiet), `churning` (weak+active), `illiquid_stall` (weak+quiet), `transition`, `insufficient`. `direction` (`up`/`down`/`flat`) is a separate field: a strong-push down day is still `volume_driven_move`, never mislabelled as a rally. |
+| L4 | `momentumScore` | weighted 0–100 | `push 40% + closePos 30% + 5d-return percentile 20% + direction-confirmed amplitude 10%`. Missing inputs score `0.5` (neutral). The amplitude term is `0.5 + clamp(ampZ × (2×closePos−1), −1, 1) × 0.5`, so a high-range **down** day scores low instead of being mistaken for a breakout. `signal`: `>=70` strong (requires push ≠ weak), `>=55` watch, `>=40` neutral, else weak. |
+
+Defaults: `--window=60 --min-periods=20 --z=1 --ret-window=5`; weights are configurable in `src/vv-momentum.ts` and printed into the workbook's `legend` sheet.
+
+**Source caveat:** the existing A-share daily collector (`src/equity-daily.ts`) does not expose `turnoverRate`, so `liqBasis` falls back to `volume` (手). `volRatio` remains in the output for eyeballing but is intentionally excluded from percentile ranking — ranking a ratio that is already relative to history makes the state drift. Prices from Tencent are capped at ~640 sessions; all windows degrade gracefully via `minPeriods`.
+
+### Run
+
+```bash
+npm run vv:demo                              # deterministic synthetic bars, no network
+npm run vv -- 600519                         # use cached/fetched A-share daily bars
+npm run vv -- 贵州茅台 --fqt=0 --refresh      # unadjusted, force network refresh
+npm run vv -- --file=data/raw/equity-daily/600519-fqt1.json --recent=20
+npm run vv -- 301071 --window=120 --z=1.5
+```
+
+### Output
+
+- `output/Stock/vv_momentum.xlsx` — sheets `All` (all rows, newest first), `signals` (non-transition states), `baseline` (full-sample describe for reference only), `legend` (quadrant meanings, weights, thresholds).
+- `output/Stock/vv_momentum.json` — static payload `{ title, updatedAt, source, params, columns, rows, baseline, stateCounts, signalCounts, legend }`. Rows are date-descending; every derived value is computed in Node. A future React page only needs to render these fields.
 
 ## Quick start
 
@@ -83,6 +120,7 @@ Other collector commands:
 | `npm run hk-m2` | Fetch HKMA money supply + Eastmoney HSI monthly bars, join and export `output/Stock/hk_m2.xlsx` / `hk_m2.json` |
 | `npm run hk-m2:export` | Rebuild the HSI/HK M2 workbook from the local store without network access |
 | `npm run all` | Run the CFTC, weekly price, dividend, and HSI/HK M2 updates in sequence |
+| `npm run vv` / `npm run vv:demo` | Run the Value–Volume momentum engine on one A-share (or offline synthetic bars); see the dedicated section above |
 
 ### Stage 2 — start the chart view (`frontend/`)
 
@@ -103,6 +141,7 @@ Requires Node.js 18+ and npm. No Python required.
 ├── index.ts              # CFTC pipeline entry point
 ├── prices.ts             # weekly OHLC pipeline entry point
 ├── hk-m2.ts              # HSI / HK M2 monthly pipeline entry point
+├── vv-momentum.ts        # Value–Volume momentum CLI entry point
 ├── config.ts             # contract mapping, price symbols, categories, paths
 ├── src/
 │   ├── types.ts          # shared types (also importable from a React app)
@@ -117,7 +156,9 @@ Requires Node.js 18+ and npm. No Python required.
 │   ├── price-export.ts   # separate price workbook and JSON generation
 │   ├── hk-m2-fetch.ts    # HKMA money supply + Eastmoney HSI monthly bars
 │   ├── hk-m2-store.ts    # monthly join, warm-up, m2_yoy / m2_pulse derivation
-│   └── hk-m2-export.ts   # hk_m2.xlsx / hk_m2.json generation
+│   ├── hk-m2-export.ts   # hk_m2.xlsx / hk_m2.json generation
+│   ├── vv-momentum.ts    # point-in-time VV engine (metrics, states, score)
+│   └── vv-momentum-export.ts # vv_momentum.xlsx / .json generation
 ├── .workbuddy/skills/    # companion WorkBuddy skill (see below)
 ├── frontend/             # React 18 + TypeScript + Vite + shadcn/ui chart view
 │   ├── src/
@@ -148,6 +189,7 @@ Layout and behaviour:
 - **CFTC Move**: descriptive pairing only — no regression, no explained/residual decomposition. Each CFTC Tuesday report date is mapped to the **preceding Friday's** weekly close (e.g. report `2026-12-01` pairs with the `2026-11-27` bar), because that is the price move the Tuesday snapshot can have responded to. The pane plots that week's close-to-close change as a bar (up green / down red) plus the weekly high-low range. Hovering reveals the original report date, week-over-week return, weekly range, the four CFTC long/short deltas, reportable long/short total deltas, and noncommercial / commercial total deltas. Values are displayed as-is; no model is fitted.
 - **Stock / HSI-HKD脉冲** (`#/Stock/hsi_hkd_pulse`, English: **HSI / HKD Liquidity Pulse**): a dedicated monthly long-cycle page reading `public/data/hk_m2.json`. A two-pane ECharts view plots HSI monthly close vs HK-dollar M2 year-on-year (dual axes) on top, and the M2 pulse (quarterly change of yoy, red acceleration / blue deceleration bars with a zero line) below; 1Y/3Y/5Y range toggle, shared tooltip. Both derived columns come from the collector, not recomputed in the browser. A methodology panel documents the formulas, USD-HKD liquidity framing, sources, and caveats.
 - **Stock / 中国红利热度** (`#/Stock/cn_dividend_heat`, English: **China Dividend Heat Index / CDHI**): a dedicated daily page reading `public/data/dividend.json`. A three-pane ECharts view shows CSI Dividend 000922 close vs reconstructed temperature (dual axes, 0–100 ℃ with 20/80 thresholds), forward price return aligned to the buy date (**3M / 6M / 12M**, default **6M**), and 300ETF QVIX in its own pane. Three-factor weights (valuation / crowding / sentiment) are sliders with **默认 40/30/30** and **推荐 60/20/20** presets; the score is recomputed in the browser by `frontend/src/lib/dividend-signal.ts`, an exact port of the Node engine. The page also embeds the IC/NW-t validation table and the caveats.
+- **Stock / A股日线** (`#/Stock/cn_equity_daily`): on-demand A-share daily OHLCV via `/api/equity/*`, with the same line/K-line, 1Y/3Y/5Y and up-to-three-subchart controls as the FICC price panel. The chart header's **加入收藏** button stores a daily-bar snapshot (close / volume / amount / date) into the default watchlist group. A bottom-right circular button expands into a z-index-top floating watchlist: create/rename/delete groups and move or remove rows inside the panel only; table columns are 名称·代码 / 最新收盘 / 成交量(手) / 成交额 / 日期 / 操作 — deliberately no real-time change, change % or YTD. Empty groups show **请新增数据**. State is persisted in `localStorage` under `ficc-watchlist-v1` (`src/store/watchlist.ts`).
 
 | Command | Purpose |
 | --- | --- |
@@ -178,6 +220,8 @@ output/
     dividend_backtest_report.txt # signal validation report
     hk_m2.xlsx                 # HSI + HK M2 monthly, sheets All / hsi / m2
     hk_m2.json                 # monthly payload for the HSI-HKD脉冲 page
+    vv_momentum.xlsx           # VV momentum, sheets All / signals / baseline / legend
+    vv_momentum.json           # VV momentum payload for a future frontend page
   Crypto/.gitkeep
 ```
 
@@ -197,6 +241,7 @@ A project-level WorkBuddy Skill lives in `.workbuddy/skills/macro-data-analyzer/
 - **Frontend**: one page per asset; upper ECharts CFTC line chart and lower Lightweight Charts weekly line/K-line chart with 0–3 persisted subchart indicators.
 - **Dividend thermometer inputs**: a separate weekend-updated pipeline fetches inputs (CSI Dividend D/P2 + PE, CSIndex PE-TTM for yield back-fill, ChinaBond 10Y yield, index and CSI 800 turnover from Eastmoney, and 300ETF QVIX) into `output/Stock/dividend_temperature.xlsx` and `output/Stock/dividend.json`. The reconstructed signal is validated in `src/dividend-signal.ts` / `dividend-backtest.ts` (`npm run dividend:backtest`, report at `output/Stock/dividend_backtest_report.txt`) and rendered under Stock in the frontend with adjustable weights. Run `npm run dividend`; re-export offline with `npm run dividend:export`.
 - **HSI / HK M2 pulse**: a separate monthly collector joins HKMA M1/M2/M3 money supply with Eastmoney HSI monthly OHLC into one five-year workbook `output/Stock/hk_m2.xlsx` / `hk_m2.json`, with appended `m2_yoy` and `m2_pulse` derived columns. Store keeps a 15-month warm-up trimmed at export; validator `verify_hk_m2.js`. Run `npm run hk-m2`; re-export offline with `npm run hk-m2:export`. Rendered under Stock as **HSI-HKD脉冲** (monthly, 1Y/3Y/5Y).
+- **Value–Volume momentum (logic only)**: `src/vv-momentum.ts` implements the point-in-time range/volume efficiency engine (L1 metrics → L2 rolling baseline → L3 four quadrants → L4 score); `vv-momentum.ts` is the CLI, with a deterministic `--demo` mode. Outputs `output/Stock/vv_momentum.xlsx` / `.json`. No frontend page yet — the JSON is the agreed hand-off contract for stage 2 (同花顺筹码分布).
 - **Frontend sync**: `sync-data.mjs` now also copies `output/Stock/hk_m2.json` into `frontend/public/data/hk_m2.json` alongside `dividend.json`, so both Stock pages read static payloads.
 - **Automation**: Saturday 09:00 refresh runs CFTC → prices → dividend → HSI/HK M2 → JSON sync → all validators.
 - **No pending local changes are committed** at the time of writing; commit/push is still pending.
