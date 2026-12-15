@@ -244,18 +244,17 @@ A project-level WorkBuddy Skill lives in `.workbuddy/skills/macro-data-analyzer/
 - **Value–Volume momentum (logic only)**: `src/vv-momentum.ts` implements the point-in-time range/volume efficiency engine (L1 metrics → L2 rolling baseline → L3 four quadrants → L4 score); `vv-momentum.ts` is the CLI, with a deterministic `--demo` mode. Outputs `output/Stock/vv_momentum.xlsx` / `.json`. No frontend page yet — the JSON is the agreed hand-off contract for stage 2 (同花顺筹码分布).
 - **Frontend sync**: `sync-data.mjs` now also copies `output/Stock/hk_m2.json` into `frontend/public/data/hk_m2.json` alongside `dividend.json`, so both Stock pages read static payloads.
 - **Automation**: Saturday 09:00 refresh runs CFTC → prices → dividend → HSI/HK M2 → JSON sync → all validators.
-- **No pending local changes are committed** at the time of writing; commit/push is still pending.
+- All current work is committed and pushed to `origin/main`; local and remote are in sync.
 
-### Next milestone: Stock price data (CN + US)
+### Next milestone: US equity data (CN A-share daily is live)
 
-The dividend heat page is a reconstructed signal under `Stock`; the actual equity/index price pipeline is still to be built. It will be split into two sub-markets:
+The dividend heat page is a reconstructed signal under `Stock`. The CN A-share daily pipeline (`npm run equity`, page `#/Stock/cn_equity_daily`) is now live with a floating watchlist; the US equity/index pipeline is still to be built. The remaining sub-market is:
 
 | Sub-market | Scope | Data source (to be confirmed) |
 | --- | --- | --- |
-| CN (domestic) | A-share indices and/or individual equities | A-share daily/weekly K-line source; must be validated before coding |
 | US | US equities and/or indices | US daily/weekly K-line source; must be validated before coding |
 
-Before writing any Stock collector code, decide and record:
+When the US source is chosen, decide and record:
 
 1. Whether Stock uses CFTC positioning at all (equities generally do not appear in Legacy COT; index futures do, under different contract names) or is **price-only** like the OHLC pipeline.
 2. The exact symbol mapping for each CN and US instrument, plus the provider and endpoint that actually works from this environment.
