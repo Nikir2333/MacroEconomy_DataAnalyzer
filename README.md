@@ -1,10 +1,10 @@
 # MacroEconomy DataAnalyzer
 
-A minimal, reproducible pipeline for **weekly CFTC positioning data** and **weekly OHLC prices**, written in TypeScript on Node.js. It downloads the official CFTC Legacy COT archives, extracts the contracts relevant to commodities and foreign exchange, keeps a rolling five-year window, and exports one Excel workbook per asset category together with a JSON payload consumed by the bundled React frontend.
+A reproducible TypeScript/Node.js market-data workbench. It downloads official CFTC Legacy COT archives, keeps a rolling five-year window, and exports one Excel workbook plus one static JSON payload per category for the bundled React frontend. It also carries independent Stock pipelines: a daily dividend thermometer, a monthly HSI / Hong Kong M2 join, an on-demand A-share daily collector, and a Value–Volume momentum engine.
 
-This repository is the baseline macro data layer plus a static chart frontend: no database, no API server, no third-party market-data vendor.
+This repository is a file-based data layer plus a static chart frontend: no database and no hosted API. The A-share page uses a tiny local dev-only HTTP shim (`frontend/scripts/equity-server.mjs`) to call public market-data endpoints on demand; every other payload is a static file.
 
-**Stage status:** Commodity and Forex are complete end to end (CFTC positioning + weekly price + frontend charts). `Stock` now contains a daily **China Dividend Heat Index (中国红利热度)** reconstructed-signal page, a monthly **HSI / Hong Kong M2 pulse** long-cycle dataset, and a daily **Value–Volume momentum** calculation layer (Node-only, frontend pending); the CN/US equity price collector is still pending. `Crypto` remains a placeholder. See [Current status and next steps](#current-status-and-next-steps).
+**Stage status:** Commodity and Forex are complete end to end (CFTC positioning + weekly price + frontend charts). `Stock` now contains a daily **China Dividend Heat Index (中国红利热度)** page, a monthly **HSI / Hong Kong M2 pulse** dataset, an on-demand **A股日线** page with a persisted floating watchlist, and a daily **Value–Volume momentum** calculation layer (Node-only, frontend pending). Only the US equity pipeline is still pending; `Crypto` remains a placeholder. See [Current status and next steps](#current-status-and-next-steps).
 
 ## Data coverage
 
@@ -12,7 +12,7 @@ This repository is the baseline macro data layer plus a static chart frontend: n
 | --- | --- | --- |
 | Commodity | gold, silver, copper, WTI crude | Legacy COT (Commercial / Noncommercial) |
 | Forex | USD, EUR, GBP, JPY, NZD, AUD, CAD | Legacy COT (Commercial / Noncommercial) |
-| Stock | **中国红利热度 / China Dividend Heat Index (000922)** · **HSI / HK M2 pulse** (monthly) · **Value–Volume momentum** (daily) · CN/US price data pending | reconstructed daily three-factor signal + HKMA money supply + price-derived push efficiency, not CFTC |
+| Stock | **中国红利热度 / China Dividend Heat Index (000922)** · **HSI / HK M2 pulse** (monthly) · **A股日线** (on-demand) · **Value–Volume momentum** (daily, Node-only) · US pending | reconstructed signal + HKMA money supply + A-share OHLCV + price-derived push efficiency, not CFTC |
 | Crypto | *reserved* | no source configured yet |
 
 - **Source**: official CFTC annual archives at `https://www.cftc.gov/files/dea/history/deacot<year>.zip`
@@ -29,7 +29,7 @@ The lower chart panel uses a **separate** weekly OHLC pipeline. It never adds co
 - **Source**: Eastmoney weekly K-line (`klt=102`) is primary; Sina daily bars are aggregated into weekly bars as a fallback. The USD index has no working Sina fallback and uses Eastmoney only.
 - **Window**: five years ending on the latest **completed** Friday. A Friday bar is only included from the following Saturday onward, so an in-progress week never leaks into the output.
 - **Fields**: `asset`, `date`, `open`, `high`, `low`, `close`. `date` is the week-ending Friday; holiday weeks whose last trading day was Thursday are normalised to the Friday key.
-- **Files**: `output/Commodity/commodity_prices.xlsx` and `output/Forex/forex_prices.xlsx`, with matching `*_prices.json` payloads for a future chart view. Stock/Crypto remain placeholders.
+- **Files**: `output/Commodity/commodity_prices.xlsx` and `output/Forex/forex_prices.xlsx`, with matching `*_prices.json` payloads for the chart view. A-share daily bars are fetched on demand (see below); `Crypto` remains a placeholder.
 - **Schedule**: intended to run every weekend together with the CFTC refresh.
 
 ## HSI / Hong Kong M2 pulse (monthly)
@@ -79,6 +79,27 @@ npm run vv -- 301071 --window=120 --z=1.5
 - `output/Stock/vv_momentum.xlsx` — sheets `All` (all rows, newest first), `signals` (non-transition states), `baseline` (full-sample describe for reference only), `legend` (quadrant meanings, weights, thresholds).
 - `output/Stock/vv_momentum.json` — static payload `{ title, updatedAt, source, params, columns, rows, baseline, stateCounts, signalCounts, legend }`. Rows are date-descending; every derived value is computed in Node. A future React page only needs to render these fields.
 
+## A股日线 (Stock, on-demand)
+
+A lightweight daily OHLCV collector for individual A-shares. Unlike the pipelines above it is **query-driven**: no workbook is written, nothing is added to `npm run all`, and it powers `#/Stock/cn_equity_daily` through a local dev-only shim.
+
+- **Lookup**: Eastmoney suggest API (`searchapi.eastmoney.com/api/suggest/get`) maps a code or Chinese name to `{ code, name, secid, market }`.
+- **Daily bars**: Eastmoney `push2his.eastmoney.com/api/qt/stock/kline/get` (`klt=101`, `fqt=0|1|2`) is primary for all adjustment modes. Tencent `web.ifzq.gtimg.cn/appstock/app/fqkline/get` is the fallback, capped at ~640 sessions (`historyLimited: true`); Sina is an unadjusted fallback. The default is **前复权 (`--fqt=1`)**.
+- **Fields**: `date, open, high, low, close, volume, amount, amplitude`. `volume` is always normalised to **手** (Sina shares are divided by 100); `amount` is 0 when the provider does not publish it. There is **no `turnoverRate`** — the VV engine falls back to raw volume for liquidity.
+- **Window/cache**: at most 1300 sessions; cached under `data/raw/equity-daily/<code>-fqt<n>.json` (gitignored) and reused for 10 minutes unless `--refresh` is passed.
+- **Payload**: `{ query, code, name, secid, adjust, fqt, volumeUnit: '手', provider, historyLimited, updatedAt, fetchedMs, source, rows }`, rows date-ascending.
+
+```bash
+npm run equity -- 600519                      # 前复权，优先读缓存
+npm run equity -- 贵州茅台 --fqt=0 --refresh   # 不复权，强制联网
+npm run equity -- --search 平安                 # 仅查代码/名称映射
+npm run equity:app                             # 直接启动前端 dev server
+```
+
+`0` = 不复权, `1` = 前复权, `2` = 后复权.
+
+The frontend shim exposes `/api/equity/search?input=...` and `/api/equity/daily?code=...&fqt=...`; it is **local-development only**. Production pages should pre-generate static payloads instead. The chart header's **加入收藏** button stores the latest completed bar into the watchlist (`localStorage`, `ficc-watchlist-v1`); the floating panel groups are snapshot-based and deliberately exclude real-time change, change % and YTD.
+
 ## Quick start
 
 This repository contains **two separate npm projects**, each with its own `package.json`:
@@ -119,7 +140,9 @@ Other collector commands:
 | `npm run dividend:backtest` | Validate the reconstructed temperature signal; writes `output/Stock/dividend_backtest_report.txt` |
 | `npm run hk-m2` | Fetch HKMA money supply + Eastmoney HSI monthly bars, join and export `output/Stock/hk_m2.xlsx` / `hk_m2.json` |
 | `npm run hk-m2:export` | Rebuild the HSI/HK M2 workbook from the local store without network access |
-| `npm run all` | Run the CFTC, weekly price, dividend, and HSI/HK M2 updates in sequence |
+| `npm run equity -- <code-or-name>` | Fetch one A-share daily OHLCV series (default 前复权); cached for 10 minutes, `--refresh` forces network |
+| `npm run equity:app` | Start the frontend dev server directly from the repo root |
+| `npm run all` | Run the CFTC, weekly price, dividend, and HSI/HK M2 updates in sequence (A-share daily is on-demand and not included) |
 | `npm run vv` / `npm run vv:demo` | Run the Value–Volume momentum engine on one A-share (or offline synthetic bars); see the dedicated section above |
 
 ### Stage 2 — start the chart view (`frontend/`)
@@ -141,6 +164,7 @@ Requires Node.js 18+ and npm. No Python required.
 ├── index.ts              # CFTC pipeline entry point
 ├── prices.ts             # weekly OHLC pipeline entry point
 ├── hk-m2.ts              # HSI / HK M2 monthly pipeline entry point
+├── equity-daily.ts       # A-share daily OHLCV CLI entry point
 ├── vv-momentum.ts        # Value–Volume momentum CLI entry point
 ├── config.ts             # contract mapping, price symbols, categories, paths
 ├── src/
@@ -157,20 +181,29 @@ Requires Node.js 18+ and npm. No Python required.
 │   ├── hk-m2-fetch.ts    # HKMA money supply + Eastmoney HSI monthly bars
 │   ├── hk-m2-store.ts    # monthly join, warm-up, m2_yoy / m2_pulse derivation
 │   ├── hk-m2-export.ts   # hk_m2.xlsx / hk_m2.json generation
+│   ├── equity-daily.ts   # A-share symbol lookup + multi-provider daily bars
 │   ├── vv-momentum.ts    # point-in-time VV engine (metrics, states, score)
 │   └── vv-momentum-export.ts # vv_momentum.xlsx / .json generation
 ├── .workbuddy/skills/    # companion WorkBuddy skill (see below)
 ├── frontend/             # React 18 + TypeScript + Vite + shadcn/ui chart view
 │   ├── src/
-│   │   ├── config.ts     # FICC asset tree and the seven chart series
-│   │   ├── api/payload.ts# static JSON loader (no API layer)
-│   │   ├── components/   # sidebar + ECharts positioning + Lightweight Charts price chart
-│   │   │   └── ui/       # shadcn/ui primitives
+│   │   ├── config.ts     # FICC asset tree and chart series
+│   │   ├── api/
+│   │   │   ├── payload.ts   # static JSON loader
+│   │   │   └── equity.ts    # on-demand /api/equity/* client
+│   │   ├── components/
+│   │   │   ├── EquityDailyChart.tsx  # A-share chart + 加入收藏 button
+│   │   │   ├── WatchlistWidget.tsx   # floating watchlist panel
+│   │   │   ├── DividendChart.tsx / HkM2Chart.tsx / PriceChart.tsx / PositioningChart.tsx
+│   │   │   ├── Sidebar.tsx
+│   │   │   └── ui/          # shadcn/ui primitives
 │   │   ├── lib/          # date helper, indicators, CFTC price-move pairing, cn()
-│   │   ├── store/        # zustand price-chart state (persisted to localStorage)
-│   │   └── pages/        # per-asset page
+│   │   ├── store/        # persisted zustand state: price-chart, equity-chart, watchlist
+│   │   └── pages/        # per-asset + Stock signal pages
 │   ├── components.json   # shadcn CLI config
-│   └── scripts/sync-data.mjs # copies output/*.json into public/data
+│   └── scripts/
+│       ├── sync-data.mjs     # copies output/*.json into public/data
+│       └── equity-server.mjs # local dev API shim for /api/equity/*
 ├── data/                 # generated locally, ignored by git
 └── output/               # generated locally, ignored by git
 ```
@@ -181,7 +214,7 @@ The chart view is a separate Vite app under `frontend/` (see **Stage 2** above t
 
 Layout and behaviour:
 
-- **Sidebar**: shadcn `Badge`/`Button`/`ScrollArea`/`Separator` composition. FICC root -> Commodity / Forex / Stock / Crypto -> asset links. Each category header collapses independently. FX links use trading codes (USD, EUR, GBP, JPY, NZD, AUD, CAD) with the CFTC contract name as a sublabel. Stock lists two dedicated signal pages (中国红利热度, HSI-HKD脉冲); Crypto renders an empty state until a source is configured.
+- **Sidebar**: shadcn `Badge`/`Button`/`ScrollArea`/`Separator` composition. FICC root -> Commodity / Forex / Stock / Crypto -> asset links. Each category header collapses independently. FX links use trading codes (USD, EUR, GBP, JPY, NZD, AUD, CAD) with the CFTC contract name as a sublabel. Stock lists three dedicated pages (中国红利热度, HSI-HKD脉冲, A股日线); Crypto renders an empty state until a source is configured.
 - **One page per asset** routed by hash URL (e.g. `#/Commodity/copper`), so the build deploys as plain static files with no rewrite rules.
 - **Main chart**: wrapped in a shadcn `Card`; a full weekly ECharts line chart. The X axis is a real time axis with a mutually exclusive **1Y / 3Y / 5Y** window (`ToggleGroup`), anchored on the latest report date. Seven selectable primary series — Commercial Short/Long, Noncommercial Short/Long, Noncommercial Total, Commercial Total, Open Interest — are toggled by shadcn `Checkbox` + `Label`. The two "total" series are derived by summing their parts; ECharts auto-scales the Y axis to the visible series.
 - **Lower panel**: a second shadcn `Card` with a weekly-only **line or candlestick** chart on **Lightweight Charts v5**. One bar per completed Friday week, mutually exclusive **1Y / 3Y / 5Y** window, no K-line settings menu. Colours follow the international convention: **up green / down red**. It reads the independent `*_prices.json` payload; Stock / Crypto show a reserved state until a price source exists.
@@ -189,7 +222,7 @@ Layout and behaviour:
 - **CFTC Move**: descriptive pairing only — no regression, no explained/residual decomposition. Each CFTC Tuesday report date is mapped to the **preceding Friday's** weekly close (e.g. report `2026-12-01` pairs with the `2026-11-27` bar), because that is the price move the Tuesday snapshot can have responded to. The pane plots that week's close-to-close change as a bar (up green / down red) plus the weekly high-low range. Hovering reveals the original report date, week-over-week return, weekly range, the four CFTC long/short deltas, reportable long/short total deltas, and noncommercial / commercial total deltas. Values are displayed as-is; no model is fitted.
 - **Stock / HSI-HKD脉冲** (`#/Stock/hsi_hkd_pulse`, English: **HSI / HKD Liquidity Pulse**): a dedicated monthly long-cycle page reading `public/data/hk_m2.json`. A two-pane ECharts view plots HSI monthly close vs HK-dollar M2 year-on-year (dual axes) on top, and the M2 pulse (quarterly change of yoy, red acceleration / blue deceleration bars with a zero line) below; 1Y/3Y/5Y range toggle, shared tooltip. Both derived columns come from the collector, not recomputed in the browser. A methodology panel documents the formulas, USD-HKD liquidity framing, sources, and caveats.
 - **Stock / 中国红利热度** (`#/Stock/cn_dividend_heat`, English: **China Dividend Heat Index / CDHI**): a dedicated daily page reading `public/data/dividend.json`. A three-pane ECharts view shows CSI Dividend 000922 close vs reconstructed temperature (dual axes, 0–100 ℃ with 20/80 thresholds), forward price return aligned to the buy date (**3M / 6M / 12M**, default **6M**), and 300ETF QVIX in its own pane. Three-factor weights (valuation / crowding / sentiment) are sliders with **默认 40/30/30** and **推荐 60/20/20** presets; the score is recomputed in the browser by `frontend/src/lib/dividend-signal.ts`, an exact port of the Node engine. The page also embeds the IC/NW-t validation table and the caveats.
-- **Stock / A股日线** (`#/Stock/cn_equity_daily`): on-demand A-share daily OHLCV via `/api/equity/*`, with the same line/K-line, 1Y/3Y/5Y and up-to-three-subchart controls as the FICC price panel. The chart header's **加入收藏** button stores a daily-bar snapshot (close / volume / amount / date) into the default watchlist group. A bottom-right circular button expands into a z-index-top floating watchlist: create/rename/delete groups and move or remove rows inside the panel only; table columns are 名称·代码 / 最新收盘 / 成交量(手) / 成交额 / 日期 / 操作 — deliberately no real-time change, change % or YTD. Empty groups show **请新增数据**. State is persisted in `localStorage` under `ficc-watchlist-v1` (`src/store/watchlist.ts`).
+- **Stock / A股日线** (`#/Stock/cn_equity_daily`): on-demand A-share daily OHLCV via `/api/equity/*`, with the same line/K-line, 1Y/3Y/5Y and up-to-three-subchart controls as the FICC price panel. The chart header's **加入收藏** button stores a daily-bar snapshot (`price` / volume / amount / date) into the default watchlist group. A bottom-right circular button expands into a z-index-top floating watchlist: create/rename/delete groups and move or remove rows inside the panel only; table columns are 名称·代码 / 最新收盘 / 成交量(手) / 成交额 / 日期 / 操作 — deliberately no real-time change, change % or YTD. Empty groups show **请新增数据**. State is persisted in `localStorage` under `ficc-watchlist-v1` (`src/store/watchlist.ts`).
 
 | Command | Purpose |
 | --- | --- |
@@ -231,7 +264,7 @@ output/
 
 ## Companion Skill
 
-A project-level WorkBuddy Skill lives in `.workbuddy/skills/macro-data-analyzer/`. It documents both data contracts, the update workflows, and the pitfalls (CFTC 403 responses, duplicate weeks, holiday-shortened price weeks, cross-zero percentage changes). See `SKILL.md` in that directory.
+A project-level WorkBuddy Skill lives in `.workbuddy/skills/macro-data-analyzer/`. It documents all data contracts (CFTC, weekly OHLC, dividend, HSI/HK M2, A-share daily, VV momentum, watchlist), the update workflows, and the pitfalls (CFTC 403 responses, duplicate weeks, holiday-shortened price weeks, cross-zero percentage changes, provider history caps, local proxy 502s). See `SKILL.md` and `references/data_contracts.md` in that directory.
 
 ## Current status and next steps
 
@@ -242,6 +275,7 @@ A project-level WorkBuddy Skill lives in `.workbuddy/skills/macro-data-analyzer/
 - **Dividend thermometer inputs**: a separate weekend-updated pipeline fetches inputs (CSI Dividend D/P2 + PE, CSIndex PE-TTM for yield back-fill, ChinaBond 10Y yield, index and CSI 800 turnover from Eastmoney, and 300ETF QVIX) into `output/Stock/dividend_temperature.xlsx` and `output/Stock/dividend.json`. The reconstructed signal is validated in `src/dividend-signal.ts` / `dividend-backtest.ts` (`npm run dividend:backtest`, report at `output/Stock/dividend_backtest_report.txt`) and rendered under Stock in the frontend with adjustable weights. Run `npm run dividend`; re-export offline with `npm run dividend:export`.
 - **HSI / HK M2 pulse**: a separate monthly collector joins HKMA M1/M2/M3 money supply with Eastmoney HSI monthly OHLC into one five-year workbook `output/Stock/hk_m2.xlsx` / `hk_m2.json`, with appended `m2_yoy` and `m2_pulse` derived columns. Store keeps a 15-month warm-up trimmed at export; validator `verify_hk_m2.js`. Run `npm run hk-m2`; re-export offline with `npm run hk-m2:export`. Rendered under Stock as **HSI-HKD脉冲** (monthly, 1Y/3Y/5Y).
 - **Value–Volume momentum (logic only)**: `src/vv-momentum.ts` implements the point-in-time range/volume efficiency engine (L1 metrics → L2 rolling baseline → L3 four quadrants → L4 score); `vv-momentum.ts` is the CLI, with a deterministic `--demo` mode. Outputs `output/Stock/vv_momentum.xlsx` / `.json`. No frontend page yet — the JSON is the agreed hand-off contract for stage 2 (同花顺筹码分布).
+- **A股日线 + 自选股票池**: `src/equity-daily.ts` resolves A-share codes and fetches multi-provider daily OHLCV (volume normalised to 手, default 前复权) with a 10-minute local cache; `npm run equity` is the CLI and `frontend/scripts/equity-server.mjs` exposes it to the chart. `#/Stock/cn_equity_daily` adds a **加入收藏** button and a collapsible `z-[100]` watchlist persisted in `localStorage` (`ficc-watchlist-v1`), with groups managed only inside the panel and no real-time change/涨跌幅/YTD columns.
 - **Frontend sync**: `sync-data.mjs` now also copies `output/Stock/hk_m2.json` into `frontend/public/data/hk_m2.json` alongside `dividend.json`, so both Stock pages read static payloads.
 - **Automation**: Saturday 09:00 refresh runs CFTC → prices → dividend → HSI/HK M2 → JSON sync → all validators.
 - All current work is committed and pushed to `origin/main`; local and remote are in sync.
@@ -256,19 +290,19 @@ The dividend heat page is a reconstructed signal under `Stock`. The CN A-share d
 
 When the US source is chosen, decide and record:
 
-1. Whether Stock uses CFTC positioning at all (equities generally do not appear in Legacy COT; index futures do, under different contract names) or is **price-only** like the OHLC pipeline.
-2. The exact symbol mapping for each CN and US instrument, plus the provider and endpoint that actually works from this environment.
-3. How the two sub-markets map to the existing category model — either one `Stock` category with a `market` key (`CN` / `US`), or two categories. Keep all paths, folder names and sheet names ASCII.
-4. Whether Stock shares `src/price-*.ts` with an extra market dimension, or gets its own collector. Reuse `price-store.ts` / `price-export.ts` if the row shape stays `asset / date / open / high / low / close`.
-5. Extend `verify_prices.js` (or add a `verify_stock.js`) so the new workbooks are validated the same way: five-year window, Friday week-end keys, date-descending order, numeric types.
+1. Whether US equities use CFTC positioning at all (individual equities do not appear in Legacy COT; index futures do, under different contract names) or stay **price-only**, matching the CN collector and the weekly OHLC pipeline.
+2. The exact US symbol mapping, plus the provider and endpoint that actually works from this environment. CN lookup already uses Eastmoney suggest + daily K-line with Tencent/Sina fallbacks (`src/equity-daily.ts`).
+3. How US maps into the existing category model — either `Stock` with a `market` key (`CN` / `US`), or a separate category. Keep all paths, folder names and sheet names ASCII.
+4. Whether US reuses `src/equity-daily.ts` with a market dimension, or gets its own collector. Prefer reuse if the row shape stays `date / open / high / low / close / volume / amount`.
+5. Add a validator equivalent to the CN flow (five-year window, date-descending order, numeric types, JSON/Excel consistency). The current CN bars are cache/API-driven and have no workbook validator yet.
 
-Update `config.ts`, `frontend/src/config.ts`, `references/data_contracts.md`, and this README whenever a Stock source is chosen. Do not commit placeholder Stock data.
+Update `config.ts`, `frontend/src/config.ts`, `.workbuddy/skills/macro-data-analyzer/references/data_contracts.md`, and this README whenever the US source is chosen. Do not commit placeholder Stock data.
 
 ## Notes
 
 - CFTC's server intermittently blocks automated downloads. The collector validates the ZIP magic bytes and an internal `.txt` entry, writes to a temporary file, and only replaces the cached archive after validation. A failed refresh keeps the previous valid copy.
 - The store is keyed by `asset|date`; new rows overwrite old ones because CFTC revises past reports.
-- `Stock` holds the dividend heat view and the HSI/HK M2 monthly dataset; `Crypto` and the CN/US equity price workbooks are still placeholders.
+- `Stock` holds the dividend heat view, the HSI/HK M2 monthly dataset, the on-demand A股日线 view and the VV calculation layer; `Crypto` and the US equity pipeline are still placeholders. A-share daily bars live only in the gitignored `data/raw/equity-daily/` cache, not in `output/`.
 - HK M2 is a descriptive long-cycle join, not a trading signal: `m2_yoy` is the 12-month change of HK-dollar M2 and `m2_pulse` its 3-month acceleration. The latest HKMA months are intentionally null because money-supply data publishes with a lag; do not back-fill them.
 - Calendar alignment: CFTC report dates are Tuesdays; weekly price bars end on Friday. The **CFTC Move** subchart pairs a Tuesday report with the **preceding** Friday bar (for example report `2026-12-01` with the `2026-11-27` price week), because that is the price move the snapshot can have responded to. It is descriptive only — no regression or residual model is fitted. The tooltip shows the report date, week-over-week return, weekly range, and the raw CFTC deltas.
 

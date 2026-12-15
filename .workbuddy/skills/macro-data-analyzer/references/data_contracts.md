@@ -113,7 +113,7 @@ interface CategoryPayload {
 }
 ```
 
-Fetch it directly from the served `output/` directory. No API or database is involved.
+Fetch it directly from the served `output/` directory (or its `public/data/` copy). No API or database is involved for these static datasets. The **only** runtime API is the local dev shim behind `#/Stock/cn_equity_daily`, documented below.
 
 ## Storage and window
 
@@ -121,9 +121,16 @@ Fetch it directly from the served `output/` directory. No API or database is inv
 - Rolling window: `WINDOW_DAYS = 5 * 365 + 30`, roughly 264 weekly rows per asset. Six annual archives (current year plus previous five) are scanned.
 - Generated data and archives are gitignored; they are reproducible via `npm run update`.
 
-## Stock and Crypto (reserved)
+## Stock and Crypto (current)
 
-`Stock` is the next milestone and is split into **CN (domestic China)** and **US equity** sub-markets. No source, symbol map, or collector exists yet; do not assume the CFTC schema applies. Individual equities are absent from Legacy COT, so Stock is likely price-only and should reuse the OHLC row shape (`asset / date / open / high / low / close`) with an added market dimension (`CN` / `US`). Decide the category model and validate a working endpoint before touching `config.ts`. `Crypto` remains an empty placeholder.
+`Stock` is **price/signal-only**; individual equities do not appear in Legacy COT. It currently carries three independent datasets plus one on-demand collector:
+
+1. Dividend thermometer inputs and the reconstructed CDHI signal (below).
+2. HSI / Hong Kong M2 monthly long-cycle join (below).
+3. A-share daily OHLCV, query-driven and API-served (below).
+4. Value–Volume momentum, a Node-only derivation from A-share daily bars (below).
+
+The **US equity** sub-market is the remaining milestone. No US source, symbol map or collector exists yet; do not assume the CFTC schema applies. Decide the category model (`Stock` with a `market` key vs. a separate category) and validate a working endpoint before touching `config.ts`. `Crypto` remains an empty placeholder.
 
 ## Dividend thermometer inputs (separate, weekend-updated pipeline)
 
@@ -222,3 +229,53 @@ Both are null when the required base month is missing. The most recent `m2_hkd` 
 - Range: **1Y / 3Y / 5Y** mutually exclusive, default **5Y**; implemented by slicing the month key against a cutoff derived from the latest month. It does **not** recompute the derived columns — those depend on 15 warm-up months not present in the payload.
 - Tooltip: axis-triggered, linked across both X axes; shows month, HSI close, `m2_yoy` (%), `m2_pulse` (pp), and raw `m2_hkd` (HK$ million). Null HKMA values render as `—`, never imputed.
 - The 15-month warm-up exists only in the collector store; the payload and page show the five-year export window. Latest `m2_hkd` / `m2_yoy` / `m2_pulse` may be null — this is a publishing lag, not a bug.
+
+## A-share daily contract (Stock, on-demand)
+
+A sixth, query-driven collector. It writes **no workbook** and is not part of `npm run all`; it fetches individual A-share daily bars and feeds `#/Stock/cn_equity_daily` through a local dev shim.
+
+- Entry point: `npm run equity -- <code-or-name> [--fqt=0|1|2] [--refresh] [--search]`. `0` = 不复权, `1` = 前复权 (default), `2` = 后复权. `--search` prints symbol matches only.
+- Lookup: `https://searchapi.eastmoney.com/api/suggest/get` resolves a code or Chinese name to `{ code, name, secid, market, securityType, classify }`.
+- Daily bars, primary: `https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=<secid>&klt=101&fqt=<n>`. Supports all three adjustment modes.
+- Fallbacks: Tencent `https://web.ifzq.gtimg.cn/appstock/app/fqkline/get` (adjusted history capped at ~640 sessions, surfaced as `historyLimited: true`) and Sina `CN_MarketData.getKLineData` (unadjusted; volume in shares, divided by 100).
+- Window: at most `WINDOW_SESSIONS = 1300`; cache freshness `FRESH_MS = 10 * 60 * 1000`, bypassed by `--refresh`.
+- Cache: `data/raw/equity-daily/<code>-fqt<n>.json`, **gitignored**. A failed network fetch falls back to the last valid cache; never delete it on failure.
+- Row shape (`EquityDailyBar`): `date, open, high, low, close, volume, amount, amplitude`. `date` is `yyyy-mm-dd`, ascending. `volume` is always **手**; `amount` is 0 when the provider does not publish it. There is **no `turnoverRate`** field.
+- Payload (`EquityDailyPayload`): `{ query, code, name, secid, adjust: 'none'|'qfq'|'hfq', fqt: 0|1|2, volumeUnit: '手', provider, historyLimited, updatedAt, fetchedMs, source: 'network'|'cache', rows }`.
+- Frontend shim: `frontend/scripts/equity-server.mjs` exposes `GET /api/equity/search?input=...` and `GET /api/equity/daily?code=...&fqt=...`. It is **local-development only**; do not treat it as a production API or add more routes for static datasets.
+
+## Value–Volume momentum payload (Stock, stage 1)
+
+A Node-only derivation from the A-share daily bars above. It is descriptive, not a trading signal; no backtest, no return prediction, and no 同花顺 chip data yet.
+
+- Entry points: `npm run vv:demo` (deterministic 480 synthetic bars) and `npm run vv -- <code-or-name> [--fqt=0|1|2] [--refresh] [--file=<json>] [--window=60] [--min-periods=20] [--z=1] [--ret-window=5] [--recent=N]`.
+- Source of truth: `src/vv-momentum.ts` (pure engine) and `src/vv-momentum-export.ts` (Excel + JSON). `vvUnit = volume / valuePct / 10000` is retained only for reconciling the old Python workbook; the core metric is `pushEff = valuePct * 10000 / volume`.
+- Point-in-time rule: every statistic for row `t` is computed from rows **strictly before `t`** with `window = 60` by default. `ampZ`, `pushRank`, `liqRank` must never use the full sample. `baseline` in the payload is the full-sample `describe()` shown for reference only — it is not used for any judgement.
+- Liquidity basis: `turnoverRate` when a source provides it, otherwise raw `volume` (手). `volRatio = volume / median60(volume)` is output for eyeballing but **must not** be ranked — ranking an already-relative quantity causes state drift.
+- Quadrants: `volume_driven_move`, `locked_float_push`, `churning`, `illiquid_stall`, `transition`, `insufficient`. `direction` (`up` / `down` / `flat`) is a separate field so a strong-push down day is not mislabelled as a rally.
+- Score: `push 40% + closePos 30% + 5-day-return percentile 20% + direction-confirmed amplitude 10%`; missing inputs score 0.5. Signals: `>=70` strong (requires push ≠ weak), `>=55` watch, `>=40` neutral, else weak.
+- Workbook: `output/Stock/vv_momentum.xlsx`, sheets `All` / `signals` / `baseline` / `legend`. The `legend` sheet records the quadrant meanings, weights and thresholds actually used.
+- JSON: `output/Stock/vv_momentum.json` = `{ title, updatedAt, source, params, columns, rows, baseline, stateCounts, signalCounts, legend }`. Rows are date-**descending** (newest first); every derived value is precomputed in Node. A future React page only renders these fields. There is no dedicated validator yet — check the demo run plus finite numbers, descending dates and plausible state counts.
+
+## Watchlist frontend state (localStorage)
+
+Persisted by `frontend/src/store/watchlist.ts` under key **`ficc-watchlist-v1`**. It is browser-only state, never a collector payload.
+
+```ts
+interface WatchlistItem {
+  code: string; name: string; secid: string;
+  price: number | null;      // latest completed session close
+  volume: number | null;     // 手
+  amount: number | null;     // CNY
+  date: string | null;       // yyyy-mm-dd of that session
+  addedAt: number;
+}
+interface WatchlistGroup { id: string; name: string; items: WatchlistItem[] }
+interface WatchlistState { groups: WatchlistGroup[]; activeGroupId: string; isOpen: boolean }
+```
+
+- The default group is `自选股`. Rows are deduped by `code` across all groups; re-querying a stock does not duplicate it.
+- The chart header's **加入收藏** button writes only into the default group. Group create/rename/delete, row move and removal are **panel-only** operations in `WatchlistWidget.tsx`.
+- The default group and the last remaining group cannot be deleted.
+- The floating panel is `z-[100]`; collapsed state is a circle with a total-count badge. Empty groups render **请新增数据**.
+- Columns are 名称·代码 / 最新收盘 (`price`) / 成交量(手) / 成交额 / 日期 / 操作. There are deliberately **no real-time change, change % or YTD** columns — entries are daily snapshots, not live quotes.
