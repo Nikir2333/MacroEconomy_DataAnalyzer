@@ -14,6 +14,7 @@ data/raw/*.zip
 data/raw/*.tmp
 data/raw/prices/
 data/raw/dividend/
+data/raw/equity-daily/
 
 # Generated data store and exports (rebuilt by the collectors)
 data/positions-store.json
@@ -28,6 +29,11 @@ output/*.json
 *.log
 .env
 .env.*
+
+# Local credentials and WorkBuddy private state (never commit)
+同花顺IFind_skills.txt
+*IFind*skills*.txt
+.workbuddy/memory/
 
 # Editor / OS files
 .DS_Store
