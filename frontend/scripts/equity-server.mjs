@@ -16,8 +16,7 @@ const collectorUrl = pathToFileURL(
 
 const collector = await import(collectorUrl);
 const queryEquityDaily = collector.queryEquityDaily ?? collector.default?.queryEquityDaily;
-const searchEquity = collector.searchEquity ?? collector.default?.searchEquity;
-if (typeof queryEquityDaily !== 'function' || typeof searchEquity !== 'function') {
+if (typeof queryEquityDaily !== 'function') {
   throw new Error('Run `npm run build` in the project root before starting the equity server.');
 }
 
@@ -34,22 +33,18 @@ async function handleApi(req, res, url) {
     return;
   }
 
-  const q = (url.searchParams.get('q') ?? '').trim();
-  if (!q) {
-    sendJson(res, 400, { error: '请输入股票代码或名称' });
+  const code = (url.searchParams.get('code') ?? '').trim();
+  if (!code) {
+    sendJson(res, 400, { error: '请输入 6 位 A 股代码' });
     return;
   }
 
   try {
-    if (url.pathname === '/api/equity/search') {
-      sendJson(res, 200, { matches: await searchEquity(q) });
-      return;
-    }
     if (url.pathname === '/api/equity/daily') {
       const rawFqt = Number(url.searchParams.get('fqt') ?? 1);
       const fqt = [0, 1, 2].includes(rawFqt) ? rawFqt : 1;
       const refresh = url.searchParams.get('refresh') === '1';
-      sendJson(res, 200, await queryEquityDaily(q, { fqt, refresh }));
+      sendJson(res, 200, await queryEquityDaily(code, { fqt, refresh }));
       return;
     }
     sendJson(res, 404, { error: 'Unknown equity API endpoint' });

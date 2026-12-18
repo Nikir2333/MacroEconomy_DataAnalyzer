@@ -18,6 +18,9 @@
     "hk-m2": "npm run build && node dist/hk-m2.js",
     "hk-m2:export": "npm run build && node dist/hk-m2.js --export",
     "equity": "npm run build && node dist/equity-daily.js",
+    "hot-search": "npm run build && node dist/hot-search.js",
+    "hot-search:export": "npm run build && node dist/hot-search.js --export",
+    "global-heat": "npm run build && node dist/global-heat.js",
     "vv": "npm run build && node dist/vv-momentum.js",
     "vv:demo": "npm run build && node dist/vv-momentum.js --demo",
     "equity:app": "npm --prefix frontend run dev",
@@ -36,6 +39,7 @@
     "adm-zip": "^0.6.1",
     "data-analyzer": "file:",
     "exceljs": "^4.4.0",
+    "google-trends-for-agent": "^0.2.69",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {

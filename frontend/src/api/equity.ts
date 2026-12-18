@@ -1,7 +1,7 @@
 // On-demand equity API client. Only the A-share daily page uses this; every
 // other chart continues to read static JSON from public/data.
 
-import type { EquityDailyPayload, EquityMatch } from '../types';
+import type { EquityDailyPayload } from '../types';
 
 async function getJson<T>(url: string): Promise<T> {
   const response = await fetch(url, { cache: 'no-store' });
@@ -18,19 +18,12 @@ async function getJson<T>(url: string): Promise<T> {
   return (await response.json()) as T;
 }
 
-/** Search A-share codes / names. Kept separate so the UI can add hints later. */
-export function searchEquity(query: string): Promise<EquityMatch[]> {
-  return getJson<{ matches: EquityMatch[] }>(
-    `/api/equity/search?q=${encodeURIComponent(query)}`,
-  ).then((body) => body.matches);
-}
-
-/** Fetch completed daily OHLCV bars for one A-share. */
+/** Fetch completed daily OHLCV + turnover for one A-share by six-digit code. */
 export function loadEquityDaily(
-  query: string,
+  code: string,
   options: { fqt?: 0 | 1 | 2; refresh?: boolean } = {},
 ): Promise<EquityDailyPayload> {
-  const params = new URLSearchParams({ q: query });
+  const params = new URLSearchParams({ code });
   if (options.fqt !== undefined) params.set('fqt', String(options.fqt));
   if (options.refresh) params.set('refresh', '1');
   return getJson<EquityDailyPayload>(`/api/equity/daily?${params.toString()}`);

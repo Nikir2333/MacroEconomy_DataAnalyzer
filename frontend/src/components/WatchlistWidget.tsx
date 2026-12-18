@@ -18,8 +18,8 @@ import { Input } from '@/components/ui/input';
 const fmtPrice = (value: number | null) => (value === null ? '—' : value.toFixed(2));
 const fmtVolume = (value: number | null) =>
   value === null ? '—' : Math.round(value).toLocaleString('en-US');
-const fmtAmount = (value: number | null) =>
-  value === null || value <= 0 ? '—' : `${(value / 1e8).toFixed(2)} 亿`;
+const fmtTurnover = (value: number | null) =>
+  value === null || value <= 0 ? '—' : `${value.toFixed(2)}%`;
 
 export default function WatchlistWidget() {
   const isOpen = useWatchlistStore((state) => state.isOpen);
@@ -217,7 +217,7 @@ export default function WatchlistWidget() {
                 <th className="w-[30%] px-3 py-2">名称 / 代码</th>
                 <th className="w-[15%] px-2 py-2 text-right">最新收盘</th>
                 <th className="w-[17%] px-2 py-2 text-right">成交量 (手)</th>
-                <th className="w-[14%] px-2 py-2 text-right">成交额</th>
+                <th className="w-[14%] px-2 py-2 text-right">换手率</th>
                 <th className="w-[14%] px-2 py-2 text-right">日期</th>
                 <th className="w-[10%] px-2 py-2 text-right">操作</th>
               </tr>
@@ -231,7 +231,7 @@ export default function WatchlistWidget() {
                   </td>
                   <td className="px-2 py-2 text-right font-mono">{fmtPrice(item.price)}</td>
                   <td className="px-2 py-2 text-right font-mono">{fmtVolume(item.volume)}</td>
-                  <td className="px-2 py-2 text-right font-mono">{fmtAmount(item.amount)}</td>
+                  <td className="px-2 py-2 text-right font-mono">{fmtTurnover(item.turnoverRate)}</td>
                   <td className="px-2 py-2 text-right font-mono text-muted-foreground">{item.date ?? '—'}</td>
                   <td className="px-2 py-2">
                     <div className="flex items-center justify-end gap-1">
@@ -269,7 +269,7 @@ export default function WatchlistWidget() {
       </div>
 
       <footer className="border-t px-4 py-2 text-[10px] text-muted-foreground">
-        收盘价 / 成交量 / 成交额取自最近一个已完成交易日，非实时行情
+        收盘价 / 成交量 / 换手率取自最近一个已完成交易日，非实时行情
       </footer>
     </section>
   );

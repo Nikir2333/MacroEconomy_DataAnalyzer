@@ -5,6 +5,9 @@ node_modules/
 dist/
 *.tsbuildinfo
 
+# Google Trends collector intermediate cache (snapshots / charts)
+.gtfa/
+
 # Frontend generated assets
 frontend/dist/
 frontend/public/data/*.json

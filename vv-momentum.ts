@@ -3,8 +3,8 @@
 // CLI for the Value–Volume momentum engine.
 //
 //   npm run vv:demo                       synthetic bars, no network — validates the engine
-//   npm run vv -- 301071                  use the existing A-share daily collector (cached/refresh)
-//   npm run vv -- 贵州茅台 --fqt=0         unadjusted bars
+//   npm run vv -- 600519                  use the existing A-share daily collector (cached/refresh)
+//   npm run vv -- 000001 --fqt=0          unadjusted bars
 //   npm run vv -- --file=data/bars.csv    local CSV/JSON input
 //   npm run vv -- 301071 --window=120 --recent=20
 //
@@ -46,7 +46,7 @@ function readArgs(argv: string[]): Args {
   const demo = argv.includes('--demo');
   if (!demo && !file && !query) {
     throw new Error(
-      'Usage: node dist/vv-momentum.js <code-or-name> [--fqt=0|1|2] [--window=60] [--min-periods=20] ' +
+      'Usage: node dist/vv-momentum.js <6-digit-code> [--fqt=0|1|2] [--window=60] [--min-periods=20] ' +
       '[--z=1] [--ret-window=5] [--recent=10] [--refresh] | --demo | --file=path',
     );
   }
@@ -146,7 +146,7 @@ async function main(): Promise<void> {
     const payload = await queryEquityDaily(args.query, { fqt: args.fqt, refresh: args.refresh });
     bars = payload.rows;
     source = `${payload.code}:${payload.name}:fqt${args.fqt}`;
-    console.log(`      source      ${source} · ${payload.provider} · ${payload.source}`);
+    console.log(`      source      ${source} · ${payload.source}`);
   }
 
   const options: Partial<VVParams> = {

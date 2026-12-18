@@ -68,8 +68,8 @@ const SERIES_COLORS: Record<string, string> = {
 
 const fmtVolume = (value: number) =>
   Math.round(value).toLocaleString('en-US');
-const fmtAmount = (value: number) =>
-  value > 0 ? `${(value / 1e8).toFixed(2)} 亿` : '—';
+const fmtTurnover = (value: number) =>
+  value > 0 ? `${value.toFixed(2)}%` : '—';
 
 function DetailRow({ label, value }: { label: string; value: string }) {
   return (
@@ -116,10 +116,9 @@ export default function EquityDailyChart({ payload }: Props) {
     const ok = addStock({
       code: payload.code,
       name: payload.name,
-      secid: payload.secid,
       price: latestBar?.close ?? null,
       volume: latestBar?.volume ?? null,
-      amount: latestBar?.amount ?? null,
+      turnoverRate: latestBar?.turnoverRate ?? null,
       date: latestBar?.date ?? null,
     });
     if (ok) setJustAdded(true);
@@ -304,8 +303,7 @@ export default function EquityDailyChart({ payload }: Props) {
               Daily Price
             </CardTitle>
             <CardDescription>
-              {payload.name} · {payload.code} · {payload.adjust} · {payload.provider}
-              {payload.historyLimited ? ' · 复权源约 640 个交易日' : ''}
+              {payload.name} · {payload.code} · {payload.adjust}
             </CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -483,7 +481,7 @@ export default function EquityDailyChart({ payload }: Props) {
               <DetailRow label="收盘" value={hover.bar.close.toFixed(2)} />
               <div className="my-1.5 border-t" />
               <DetailRow label={`成交量 (${payload.volumeUnit})`} value={fmtVolume(hover.bar.volume)} />
-              <DetailRow label="成交额" value={fmtAmount(hover.bar.amount)} />
+              <DetailRow label="换手率" value={fmtTurnover(hover.bar.turnoverRate)} />
             </div>
           )}
         </div>

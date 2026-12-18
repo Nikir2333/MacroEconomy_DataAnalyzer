@@ -15,13 +15,12 @@ export const DEFAULT_GROUP_ID = 'default';
 export interface WatchlistItem {
   code: string;
   name: string;
-  secid: string;
   /** Latest completed session close. */
   price: number | null;
   /** Latest completed session volume, in 手. */
   volume: number | null;
-  /** Latest completed session turnover, in CNY. */
-  amount: number | null;
+  /** Latest completed session turnover rate, in percent. */
+  turnoverRate: number | null;
   /** Date of that session, yyyy-mm-dd. */
   date: string | null;
   addedAt: number;
@@ -36,10 +35,9 @@ export interface WatchlistGroup {
 export interface WatchlistInput {
   code: string;
   name: string;
-  secid: string;
   price?: number | null;
   volume?: number | null;
-  amount?: number | null;
+  turnoverRate?: number | null;
   date?: string | null;
 }
 
@@ -127,10 +125,9 @@ export const useWatchlistStore = create<WatchlistState>()(
         const item: WatchlistItem = {
           code,
           name: input.name.trim() || code,
-          secid: input.secid ?? '',
           price: input.price ?? null,
           volume: input.volume ?? null,
-          amount: input.amount ?? null,
+          turnoverRate: input.turnoverRate ?? null,
           date: input.date ?? null,
           addedAt: Date.now(),
         };
@@ -176,8 +173,9 @@ export const useWatchlistStore = create<WatchlistState>()(
     }),
     {
       name: 'ficc-watchlist-v1',
-      version: 1,
+      version: 2,
       storage: createJSONStorage(() => localStorage),
+      migrate: (persisted) => persisted,
       partialize: (state) => ({
         groups: state.groups,
         activeGroupId: state.activeGroupId,
@@ -186,10 +184,25 @@ export const useWatchlistStore = create<WatchlistState>()(
       merge: (persisted, current) => {
         const saved = (persisted ?? {}) as Partial<WatchlistState>;
         const groups = Array.isArray(saved.groups)
-          ? saved.groups.filter(
-              (group): group is WatchlistGroup =>
-                !!group && typeof group.id === 'string' && typeof group.name === 'string' && Array.isArray(group.items),
-            )
+          ? saved.groups
+              .filter(
+                (group): group is WatchlistGroup =>
+                  !!group && typeof group.id === 'string' && typeof group.name === 'string' && Array.isArray(group.items),
+              )
+              .map((group) => ({
+                ...group,
+                // Drop the old secid/amount snapshot fields; turnoverRate was added in v2.
+                items: group.items.map((item) => ({
+                  code: item.code,
+                  name: item.name,
+                  price: item.price ?? null,
+                  volume: item.volume ?? null,
+                  turnoverRate:
+                    typeof item.turnoverRate === 'number' ? item.turnoverRate : null,
+                  date: item.date ?? null,
+                  addedAt: item.addedAt ?? Date.now(),
+                })),
+              }))
           : [];
         const safeGroups = groups.length > 0 ? groups : defaultGroups();
         return {

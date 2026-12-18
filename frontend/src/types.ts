@@ -59,7 +59,8 @@ export interface PricePayload {
   rows: PriceBar[];
 }
 
-/** One completed-session A-share daily bar. Volume is reported in 手 (lots). */
+/** One completed-session A-share daily bar. Volume is reported in 手 (lots),
+ *  turnoverRate is a percentage (1.26 means 1.26%). */
 export interface EquityDailyBar {
   date: string;
   open: number;
@@ -67,35 +68,20 @@ export interface EquityDailyBar {
   low: number;
   close: number;
   volume: number;
-  amount: number;
-  amplitude: number;
+  turnoverRate: number;
 }
 
 /** Payload returned by the on-demand equity API. */
 export interface EquityDailyPayload {
-  query: string;
   code: string;
   name: string;
-  secid: string;
   adjust: 'none' | 'qfq' | 'hfq';
   fqt: 0 | 1 | 2;
   volumeUnit: '手';
-  provider: 'eastmoney' | 'tencent' | 'sina';
-  historyLimited: boolean;
   updatedAt: string;
   fetchedMs: number;
   source: 'network' | 'cache';
   rows: EquityDailyBar[];
-}
-
-/** One A-share search hit returned by the equity API. */
-export interface EquityMatch {
-  code: string;
-  name: string;
-  secid: string;
-  market: string;
-  securityType: string;
-  classify: string;
 }
 
 /** Main price chart rendering mode. Subcharts are managed independently. */
@@ -201,4 +187,112 @@ export interface HkM2Payload {
   windowYears: number;
   columns: string[];
   rows: HkM2RowPayload[];
+}
+
+// ---- Weekly hot-search attention (observation layer, not a trading signal) ----
+
+export interface HotSearchItem {
+  rank: number;
+  title: string;
+  url: string;
+  hot: number | null;
+  tag?: string;
+  concepts: string[];
+}
+
+export interface HotSearchBoard {
+  platform: string;
+  name: string;
+  ok: boolean;
+  fetchedAt: string;
+  items: HotSearchItem[];
+}
+
+export interface HotConceptMatch {
+  platform: string;
+  name: string;
+  rank: number;
+  title: string;
+  url: string;
+}
+
+export interface HotConceptScore {
+  id: string;
+  label: string;
+  category: string;
+  speculative: boolean;
+  score: number;
+  platforms: number;
+  hits: number;
+  matches: HotConceptMatch[];
+}
+
+export interface HotWeekSignal {
+  week: string;
+  capturedAt: string;
+  boards: HotSearchBoard[];
+  concepts: HotConceptScore[];
+  fever: HotConceptScore[];
+  feverIndex: number;
+}
+
+export interface HotConceptDef {
+  id: string;
+  label: string;
+  category: string;
+  speculative: boolean;
+  keywords: string[];
+}
+
+/** Static weekly payload written by `npm run hot-search` and copied by `npm run sync`. */
+export interface HotSearchPayload {
+  title: string;
+  updatedAt: string;
+  source: string;
+  note: string;
+  concepts: HotConceptDef[];
+  weeks: HotWeekSignal[];
+}
+
+// ---- 7-day rolling overseas attention (Google Trends + Reddit, English queries) ----
+
+export type GlobalHeatSource = 'google_trends' | 'reddit';
+export type GlobalHeatStatus = 'ok' | 'unconfigured' | 'error';
+
+export interface GlobalHeatPoint {
+  /** UTC calendar date, yyyy-mm-dd. */
+  date: string;
+  value: number;
+}
+
+export interface GlobalHeatMapping {
+  label: string;
+  googleQuery: string;
+  redditTerms: string[];
+  subreddits: string[];
+}
+
+export interface GlobalHeatSeries {
+  keyword: string;
+  query: string;
+  source: GlobalHeatSource;
+  unit: string;
+  status: GlobalHeatStatus;
+  points: GlobalHeatPoint[];
+  calibratedDaily?: number | null;
+  error?: string;
+}
+
+export interface GlobalHeatPayload {
+  title: string;
+  updatedAt: string;
+  /** Legacy max rolling window (equals the Google window). */
+  windowDays: number;
+  /** Per-source rolling window in completed UTC days; defaults to 30 / 7. */
+  sourceWindows?: Partial<Record<GlobalHeatSource, number>>;
+  geo: string;
+  subreddits: string[];
+  mappings: GlobalHeatMapping[];
+  series: GlobalHeatSeries[];
+  note: string;
 }

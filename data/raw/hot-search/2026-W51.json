@@ -1,0 +1,323 @@
+{
+  "week": "2026-W51",
+  "capturedAt": "2026-12-16T05:59:30.281Z",
+  "source": "solarhell/hot-search-crawler",
+  "boards": [
+    {
+      "platform": "weibo",
+      "name": "微博",
+      "ok": true,
+      "fetchedAt": "2026-12-16T13:50:42.963466621+08:00",
+      "items": [
+        {
+          "rank": 1,
+          "title": "美方不支持台湾地区领导人的想法举动",
+          "url": "https://s.weibo.com/weibo?q=%23%E7%BE%8E%E6%96%B9%E4%B8%8D%E6%94%AF%E6%8C%81%E5%8F%B0%E6%B9%BE%E5%9C%B0%E5%8C%BA%E9%A2%86%E5%AF%BC%E4%BA%BA%E7%9A%84%E6%83%B3%E6%B3%95%E4%B8%BE%E5%8A%A8%23",
+          "hot": 1135133,
+          "tag": "新",
+          "concepts": []
+        },
+        {
+          "rank": 2,
+          "title": "中美元首达成重要共识",
+          "url": "https://s.weibo.com/weibo?q=%23%E4%B8%AD%E7%BE%8E%E5%85%83%E9%A6%96%E8%BE%BE%E6%88%90%E9%87%8D%E8%A6%81%E5%85%B1%E8%AF%86%23",
+          "hot": 831999,
+          "tag": "新",
+          "concepts": []
+        },
+        {
+          "rank": 3,
+          "title": "2026大国重器名场面",
+          "url": "https://s.weibo.com/weibo?q=%232026%E5%A4%A7%E5%9B%BD%E9%87%8D%E5%99%A8%E5%90%8D%E5%9C%BA%E9%9D%A2%23",
+          "hot": 649728,
+          "concepts": []
+        },
+        {
+          "rank": 4,
+          "title": "美国家犬代孕生下灭绝1万多年恐狼",
+          "url": "https://s.weibo.com/weibo?q=%23%E7%BE%8E%E5%9B%BD%E5%AE%B6%E7%8A%AC%E4%BB%A3%E5%AD%95%E7%94%9F%E4%B8%8B%E7%81%AD%E7%BB%9D1%E4%B8%87%E5%A4%9A%E5%B9%B4%E6%81%90%E7%8B%BC%23",
+          "hot": 616384,
+          "concepts": []
+        },
+        {
+          "rank": 5,
+          "title": "AG官宣春季赛大名单",
+          "url": "https://s.weibo.com/weibo?q=%23AG%E5%AE%98%E5%AE%A3%E6%98%A5%E5%AD%A3%E8%B5%9B%E5%A4%A7%E5%90%8D%E5%8D%95%23",
+          "hot": 484580,
+          "tag": "新",
+          "concepts": []
+        },
+        {
+          "rank": 6,
+          "title": "咸鱼飞升",
+          "url": "https://s.weibo.com/weibo?q=%E5%92%B8%E9%B1%BC%E9%A3%9E%E5%8D%87",
+          "hot": 478438,
+          "tag": "新",
+          "concepts": []
+        },
+        {
+          "rank": 7,
+          "title": "白小纯怎么感觉我变菜了",
+          "url": "https://s.weibo.com/weibo?q=%23%E7%99%BD%E5%B0%8F%E7%BA%AF%E6%80%8E%E4%B9%88%E6%84%9F%E8%A7%89%E6%88%91%E5%8F%98%E8%8F%9C%E4%BA%86%23",
+          "hot": 476083,
+          "concepts": []
+        },
+        {
+          "rank": 8,
+          "title": "滑雪教练称全红婵是最省心的学生",
+          "url": "https://s.weibo.com/weibo?q=%23%E6%BB%91%E9%9B%AA%E6%95%99%E7%BB%83%E7%A7%B0%E5%85%A8%E7%BA%A2%E5%A9%B5%E6%98%AF%E6%9C%80%E7%9C%81%E5%BF%83%E7%9A%84%E5%AD%A6%E7%94%9F%23",
+          "hot": 465237,
+          "tag": "新",
+          "concepts": []
+        },
+        {
+          "rank": 9,
+          "title": "中国人把毛乌素沙漠种没了",
+          "url": "https://s.weibo.com/weibo?q=%E4%B8%AD%E5%9B%BD%E4%BA%BA%E6%8A%8A%E6%AF%9B%E4%B9%8C%E7%B4%A0%E6%B2%99%E6%BC%A0%E7%A7%8D%E6%B2%A1%E4%BA%86",
+          "hot": 458351,
+          "concepts": []
+        },
+        {
+          "rank": 10,
+          "title": "龙餐馆进入奥斯卡国际影片短名单",
+          "url": "https://s.weibo.com/weibo?q=%23%E9%BE%99%E9%A4%90%E9%A6%86%E8%BF%9B%E5%85%A5%E5%A5%A5%E6%96%AF%E5%8D%A1%E5%9B%BD%E9%99%85%E5%BD%B1%E7%89%87%E7%9F%AD%E5%90%8D%E5%8D%95%23",
+          "hot": 457008,
+          "tag": "电影",
+          "concepts": []
+        },
+        {
+          "rank": 11,
+          "title": "金晨和王楚然同上节目黄景瑜的态度",
+          "url": "https://s.weibo.com/weibo?q=%23%E9%87%91%E6%99%A8%E5%92%8C%E7%8E%8B%E6%A5%9A%E7%84%B6%E5%90%8C%E4%B8%8A%E8%8A%82%E7%9B%AE%E9%BB%84%E6%99%AF%E7%91%9C%E7%9A%84%E6%80%81%E5%BA%A6%23",
+          "hot": 448752,
+          "tag": "综艺",
+          "concepts": []
+        },
+        {
+          "rank": 12,
+          "title": "美国一公司宣布复活了灭绝万年的恐狼",
+          "url": "https://s.weibo.com/weibo?q=%23%E7%BE%8E%E5%9B%BD%E4%B8%80%E5%85%AC%E5%8F%B8%E5%AE%A3%E5%B8%83%E5%A4%8D%E6%B4%BB%E4%BA%86%E7%81%AD%E7%BB%9D%E4%B8%87%E5%B9%B4%E7%9A%84%E6%81%90%E7%8B%BC%23",
+          "hot": 444996,
+          "concepts": []
+        },
+        {
+          "rank": 13,
+          "title": "特朗普表示愿向中国出口更多芯片",
+          "url": "https://s.weibo.com/weibo?q=%23%E7%89%B9%E6%9C%97%E6%99%AE%E8%A1%A8%E7%A4%BA%E6%84%BF%E5%90%91%E4%B8%AD%E5%9B%BD%E5%87%BA%E5%8F%A3%E6%9B%B4%E5%A4%9A%E8%8A%AF%E7%89%87%23",
+          "hot": 429876,
+          "tag": "新",
+          "concepts": [
+            "chip"
+          ]
+        },
+        {
+          "rank": 14,
+          "title": "老人帮继子还债80万后立遗嘱给亲生女",
+          "url": "https://s.weibo.com/weibo?q=%23%E8%80%81%E4%BA%BA%E5%B8%AE%E7%BB%A7%E5%AD%90%E8%BF%98%E5%80%BA80%E4%B8%87%E5%90%8E%E7%AB%8B%E9%81%97%E5%98%B1%E7%BB%99%E4%BA%B2%E7%94%9F%E5%A5%B3%23",
+          "hot": 428006,
+          "concepts": []
+        },
+        {
+          "rank": 15,
+          "title": "花2万矫正儿子跳河两月父母才知情",
+          "url": "https://s.weibo.com/weibo?q=%23%E8%8A%B12%E4%B8%87%E7%9F%AB%E6%AD%A3%E5%84%BF%E5%AD%90%E8%B7%B3%E6%B2%B3%E4%B8%A4%E6%9C%88%E7%88%B6%E6%AF%8D%E6%89%8D%E7%9F%A5%E6%83%85%23",
+          "hot": 406608,
+          "concepts": []
+        },
+        {
+          "rank": 16,
+          "title": "迪丽热巴商业价值断层",
+          "url": "https://s.weibo.com/weibo?q=%23%E8%BF%AA%E4%B8%BD%E7%83%AD%E5%B7%B4%E5%95%86%E4%B8%9A%E4%BB%B7%E5%80%BC%E6%96%AD%E5%B1%82%23",
+          "hot": 321714,
+          "concepts": []
+        },
+        {
+          "rank": 17,
+          "title": "60万的保时捷卖13万都没人要",
+          "url": "https://s.weibo.com/weibo?q=%2360%E4%B8%87%E7%9A%84%E4%BF%9D%E6%97%B6%E6%8D%B7%E5%8D%9613%E4%B8%87%E9%83%BD%E6%B2%A1%E4%BA%BA%E8%A6%81%23",
+          "hot": 286834,
+          "concepts": []
+        },
+        {
+          "rank": 18,
+          "title": "虞书欣林更新这不是正常同事关系吗",
+          "url": "https://s.weibo.com/weibo?q=%23%E8%99%9E%E4%B9%A6%E6%AC%A3%E6%9E%97%E6%9B%B4%E6%96%B0%E8%BF%99%E4%B8%8D%E6%98%AF%E6%AD%A3%E5%B8%B8%E5%90%8C%E4%BA%8B%E5%85%B3%E7%B3%BB%E5%90%97%23",
+          "hot": 277495,
+          "tag": "新",
+          "concepts": []
+        },
+        {
+          "rank": 19,
+          "title": "GPT6.3Astra猜手机密码",
+          "url": "https://s.weibo.com/weibo?q=GPT6.3Astra%E7%8C%9C%E6%89%8B%E6%9C%BA%E5%AF%86%E7%A0%81",
+          "hot": 276593,
+          "tag": "新",
+          "concepts": []
+        },
+        {
+          "rank": 20,
+          "title": "哈尔滨红肠直播间紧急晒肉源",
+          "url": "https://s.weibo.com/weibo?q=%23%E5%93%88%E5%B0%94%E6%BB%A8%E7%BA%A2%E8%82%A0%E7%9B%B4%E6%92%AD%E9%97%B4%E7%B4%A7%E6%80%A5%E6%99%92%E8%82%89%E6%BA%90%23",
+          "hot": 274285,
+          "tag": "新",
+          "concepts": []
+        }
+      ]
+    },
+    {
+      "platform": "douyin",
+      "name": "抖音",
+      "ok": true,
+      "fetchedAt": "2026-12-16T13:50:43.106217067+08:00",
+      "items": [
+        {
+          "rank": 1,
+          "title": "我的年度总结是吃好玩好",
+          "url": "https://www.douyin.com/search/%E6%88%91%E7%9A%84%E5%B9%B4%E5%BA%A6%E6%80%BB%E7%BB%93%E6%98%AF%E5%90%83%E5%A5%BD%E7%8E%A9%E5%A5%BD",
+          "hot": 12121314,
+          "concepts": []
+        },
+        {
+          "rank": 2,
+          "title": "人类对于奶酪的开发不足1%",
+          "url": "https://www.douyin.com/search/%E4%BA%BA%E7%B1%BB%E5%AF%B9%E4%BA%8E%E5%A5%B6%E9%85%AA%E7%9A%84%E5%BC%80%E5%8F%91%E4%B8%8D%E8%B6%B31%25",
+          "hot": 10877797,
+          "concepts": []
+        },
+        {
+          "rank": 3,
+          "title": "数看11月国民经济成绩单",
+          "url": "https://www.douyin.com/search/%E6%95%B0%E7%9C%8B11%E6%9C%88%E5%9B%BD%E6%B0%91%E7%BB%8F%E6%B5%8E%E6%88%90%E7%BB%A9%E5%8D%95",
+          "hot": 10735112,
+          "concepts": []
+        },
+        {
+          "rank": 4,
+          "title": "被一口肥嘟嘟鱼火锅香晕了",
+          "url": "https://www.douyin.com/search/%E8%A2%AB%E4%B8%80%E5%8F%A3%E8%82%A5%E5%98%9F%E5%98%9F%E9%B1%BC%E7%81%AB%E9%94%85%E9%A6%99%E6%99%95%E4%BA%86",
+          "hot": 10684072,
+          "concepts": []
+        },
+        {
+          "rank": 5,
+          "title": "国防部批日本推进新型军国主义",
+          "url": "https://www.douyin.com/search/%E5%9B%BD%E9%98%B2%E9%83%A8%E6%89%B9%E6%97%A5%E6%9C%AC%E6%8E%A8%E8%BF%9B%E6%96%B0%E5%9E%8B%E5%86%9B%E5%9B%BD%E4%B8%BB%E4%B9%89",
+          "hot": 10006119,
+          "concepts": []
+        },
+        {
+          "rank": 6,
+          "title": "旅韩大熊猫睿宝辉宝平安抵达成都",
+          "url": "https://www.douyin.com/search/%E6%97%85%E9%9F%A9%E5%A4%A7%E7%86%8A%E7%8C%AB%E7%9D%BF%E5%AE%9D%E8%BE%89%E5%AE%9D%E5%B9%B3%E5%AE%89%E6%8A%B5%E8%BE%BE%E6%88%90%E9%83%BD",
+          "hot": 8659047,
+          "concepts": []
+        },
+        {
+          "rank": 7,
+          "title": "消费税后移对消费者有何影响",
+          "url": "https://www.douyin.com/search/%E6%B6%88%E8%B4%B9%E7%A8%8E%E5%90%8E%E7%A7%BB%E5%AF%B9%E6%B6%88%E8%B4%B9%E8%80%85%E6%9C%89%E4%BD%95%E5%BD%B1%E5%93%8D",
+          "hot": 8521680,
+          "concepts": []
+        },
+        {
+          "rank": 8,
+          "title": "哈尔滨冰雪大世界正式开园",
+          "url": "https://www.douyin.com/search/%E5%93%88%E5%B0%94%E6%BB%A8%E5%86%B0%E9%9B%AA%E5%A4%A7%E4%B8%96%E7%95%8C%E6%AD%A3%E5%BC%8F%E5%BC%80%E5%9B%AD",
+          "hot": 8127374,
+          "concepts": []
+        },
+        {
+          "rank": 9,
+          "title": "11月辟谣榜",
+          "url": "https://www.douyin.com/search/11%E6%9C%88%E8%BE%9F%E8%B0%A3%E6%A6%9C",
+          "hot": 8036805,
+          "concepts": []
+        },
+        {
+          "rank": 10,
+          "title": "交换武汉雪景神图",
+          "url": "https://www.douyin.com/search/%E4%BA%A4%E6%8D%A2%E6%AD%A6%E6%B1%89%E9%9B%AA%E6%99%AF%E7%A5%9E%E5%9B%BE",
+          "hot": 7952333,
+          "concepts": []
+        },
+        {
+          "rank": 11,
+          "title": "原神7.3版本更新",
+          "url": "https://www.douyin.com/search/%E5%8E%9F%E7%A5%9E7.3%E7%89%88%E6%9C%AC%E6%9B%B4%E6%96%B0",
+          "hot": 7923768,
+          "concepts": []
+        },
+        {
+          "rank": 12,
+          "title": "所有人进入大雨时代文王篇",
+          "url": "https://www.douyin.com/search/%E6%89%80%E6%9C%89%E4%BA%BA%E8%BF%9B%E5%85%A5%E5%A4%A7%E9%9B%A8%E6%97%B6%E4%BB%A3%E6%96%87%E7%8E%8B%E7%AF%87",
+          "hot": 7834236,
+          "concepts": []
+        },
+        {
+          "rank": 13,
+          "title": "甘肃会宁5.8级地震为何伤亡较重",
+          "url": "https://www.douyin.com/search/%E7%94%98%E8%82%83%E4%BC%9A%E5%AE%815.8%E7%BA%A7%E5%9C%B0%E9%9C%87%E4%B8%BA%E4%BD%95%E4%BC%A4%E4%BA%A1%E8%BE%83%E9%87%8D",
+          "hot": 7828623,
+          "concepts": []
+        },
+        {
+          "rank": 14,
+          "title": "复仇者联盟5正式上映",
+          "url": "https://www.douyin.com/search/%E5%A4%8D%E4%BB%87%E8%80%85%E8%81%94%E7%9B%9F5%E6%AD%A3%E5%BC%8F%E4%B8%8A%E6%98%A0",
+          "hot": 7819671,
+          "concepts": []
+        },
+        {
+          "rank": 15,
+          "title": "风景这边独好热播",
+          "url": "https://www.douyin.com/search/%E9%A3%8E%E6%99%AF%E8%BF%99%E8%BE%B9%E7%8B%AC%E5%A5%BD%E7%83%AD%E6%92%AD",
+          "hot": 7817875,
+          "concepts": []
+        },
+        {
+          "rank": 16,
+          "title": "此刻的生活大结局",
+          "url": "https://www.douyin.com/search/%E6%AD%A4%E5%88%BB%E7%9A%84%E7%94%9F%E6%B4%BB%E5%A4%A7%E7%BB%93%E5%B1%80",
+          "hot": 7801141,
+          "concepts": []
+        },
+        {
+          "rank": 17,
+          "title": "龙餐馆入围奥斯卡国际影片短名单",
+          "url": "https://www.douyin.com/search/%E9%BE%99%E9%A4%90%E9%A6%86%E5%85%A5%E5%9B%B4%E5%A5%A5%E6%96%AF%E5%8D%A1%E5%9B%BD%E9%99%85%E5%BD%B1%E7%89%87%E7%9F%AD%E5%90%8D%E5%8D%95",
+          "hot": 7794228,
+          "concepts": []
+        },
+        {
+          "rank": 18,
+          "title": "南京梧桐大道的雪景封神了",
+          "url": "https://www.douyin.com/search/%E5%8D%97%E4%BA%AC%E6%A2%A7%E6%A1%90%E5%A4%A7%E9%81%93%E7%9A%84%E9%9B%AA%E6%99%AF%E5%B0%81%E7%A5%9E%E4%BA%86",
+          "hot": 7792451,
+          "concepts": []
+        },
+        {
+          "rank": 19,
+          "title": "为何湖北等地雪这么大",
+          "url": "https://www.douyin.com/search/%E4%B8%BA%E4%BD%95%E6%B9%96%E5%8C%97%E7%AD%89%E5%9C%B0%E9%9B%AA%E8%BF%99%E4%B9%88%E5%A4%A7",
+          "hot": 7788380,
+          "concepts": []
+        },
+        {
+          "rank": 20,
+          "title": "江辰杀死了这个冬天",
+          "url": "https://www.douyin.com/search/%E6%B1%9F%E8%BE%B0%E6%9D%80%E6%AD%BB%E4%BA%86%E8%BF%99%E4%B8%AA%E5%86%AC%E5%A4%A9",
+          "hot": 7787336,
+          "concepts": []
+        }
+      ]
+    },
+    {
+      "platform": "xiaohongshu",
+      "name": "小红书",
+      "ok": false,
+      "fetchedAt": "2026-12-16T13:50:42.425720593+08:00",
+      "items": []
+    }
+  ]
+}

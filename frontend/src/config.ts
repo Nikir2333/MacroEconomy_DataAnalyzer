@@ -50,6 +50,14 @@ export const ASSETS: AssetView[] = [
     sublabel: 'HK M2 Pulse · monthly',
     category: 'Stock',
   },
+  // Weekly retail-attention snapshot across Weibo / Douyin / Xiaohongshu,
+  // scored against investor-relevant concepts. Observation, not a signal.
+  {
+    key: 'hot_search',
+    label: '热搜关注度',
+    sublabel: 'Hot Search · weekly',
+    category: 'Stock',
+  },
 ];
 
 export const DIVIDEND_HORIZONS: Array<{
