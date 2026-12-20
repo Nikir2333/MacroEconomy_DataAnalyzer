@@ -23,8 +23,12 @@
     "global-heat": "npm run build && node dist/global-heat.js",
     "vv": "npm run build && node dist/vv-momentum.js",
     "vv:demo": "npm run build && node dist/vv-momentum.js --demo",
+    "btc": "npm run build && node dist/btc-positioning.js",
+    "btc:export": "npm run build && node dist/btc-positioning.js --export-only",
+    "btc:distribution": "npm run build && node dist/btc-distribution.js",
+    "btc:distribution:export": "npm run build && node dist/btc-distribution.js --export-only",
     "equity:app": "npm --prefix frontend run dev",
-    "all": "npm run update && npm run prices && npm run dividend && npm run hk-m2"
+    "all": "npm run update && npm run prices && npm run dividend && npm run hk-m2 && npm run btc && npm run btc:distribution"
   },
   "keywords": [
     "CFTC",

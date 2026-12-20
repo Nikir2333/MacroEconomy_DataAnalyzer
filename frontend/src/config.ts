@@ -3,8 +3,9 @@
 
 import type { AssetView, Category, ForwardHorizon, MetricDef, RangeKey } from './types';
 
-// FICC top-level tree. Each category maps to a static JSON payload; Stock and
-// Crypto are intentionally empty placeholders until a data source is added.
+// FICC top-level tree. Each category maps to a static JSON payload; Stock is an
+// intentionally empty CFTC placeholder, while Crypto is fed by the dedicated
+// BTC positioning collector (btc_positioning.json, not a generic crypto.json).
 export const CATEGORY_ORDER: Category[] = ['Commodity', 'Forex', 'Stock', 'Crypto'];
 
 export const CATEGORY_LABELS: Record<Category, string> = {
@@ -57,6 +58,15 @@ export const ASSETS: AssetView[] = [
     label: '热搜关注度',
     sublabel: 'Hot Search · weekly',
     category: 'Stock',
+  },
+  // Crypto: only the standard CME Bitcoin futures contract is exposed here.
+  // Its payload is btc_positioning.json (flat keys) adapted to the shared
+  // CategoryPayload shape by loadBtcPayload, so it reuses AssetPage verbatim.
+  {
+    key: 'btc',
+    label: 'BTC',
+    sublabel: 'BITCOIN - CME',
+    category: 'Crypto',
   },
 ];
 

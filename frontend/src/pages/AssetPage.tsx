@@ -6,11 +6,19 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { ChevronRight, Clock3, Info, Layers3 } from 'lucide-react';
-import { loadPayload, loadPricePayload } from '@/api/payload';
+import {
+  loadBtcDistributionPayload,
+  loadBtcPayload,
+  loadPayload,
+  loadPricePayload,
+  type BtcDistributionPayload,
+} from '@/api/payload';
 import { ASSETS, DEFAULT_METRICS } from '@/config';
 import type { CategoryPayload, PricePayload, RangeKey } from '@/types';
 import PositioningChart from '@/components/PositioningChart';
 import PriceChart from '@/components/PriceChart';
+import BtcAnalytics from '@/components/BtcAnalytics';
+import BtcAddressTrend from '@/components/BtcAddressTrend';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
@@ -18,6 +26,7 @@ export default function AssetPage() {
   const { category, asset } = useParams();
   const [payload, setPayload] = useState<CategoryPayload | null>(null);
   const [pricePayload, setPricePayload] = useState<PricePayload | null>(null);
+  const [btcDistribution, setBtcDistribution] = useState<BtcDistributionPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [range, setRange] = useState<RangeKey>('3Y');
   const [selected, setSelected] = useState<string[]>(DEFAULT_METRICS);
@@ -32,16 +41,33 @@ export default function AssetPage() {
     let active = true;
     setPayload(null);
     setPricePayload(null);
+    setBtcDistribution(null);
     setError(null);
     const typedCategory = category as CategoryPayload['category'];
 
-    loadPayload(typedCategory)
+    // Crypto has a dedicated collector payload (btc_positioning.json); every
+    // other category uses the standard per-category positioning file.
+    const positioningRequest =
+      typedCategory === 'Crypto' ? loadBtcPayload() : loadPayload(typedCategory);
+    positioningRequest
       .then((data) => {
         if (active) setPayload(data);
       })
       .catch((err: Error) => {
         if (active) setError(err.message);
       });
+
+    // BTC address trend (funded addresses + grouped median) is an optional
+    // on-chain observation. The low-frequency rich-list panel is not rendered.
+    if (typedCategory === 'Crypto') {
+      loadBtcDistributionPayload()
+        .then((data) => {
+          if (active) setBtcDistribution(data);
+        })
+        .catch(() => {
+          if (active) setBtcDistribution(null);
+        });
+    }
 
     // Price data is optional: an absent payload must not break the main chart.
     loadPricePayload(typedCategory)
@@ -131,7 +157,14 @@ export default function AssetPage() {
         onRangeChange={setRange}
       />
 
-      {hasPriceRows ? (
+      {category === 'Crypto' ? (
+        <div className="space-y-5">
+          <BtcAnalytics payload={payload} asset={asset!} />
+          {btcDistribution && btcDistribution.addressTrend?.length > 0 && (
+            <BtcAddressTrend data={btcDistribution.addressTrend} />
+          )}
+        </div>
+      ) : hasPriceRows ? (
         <PriceChart
           payload={pricePayload!}
           positionPayload={payload}

@@ -14,11 +14,14 @@ import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
 
 export default function Sidebar() {
+  // Initial state: only the first category (Commodity) is open and its first
+  // asset (copper) is the active route from App's default redirect. Everything
+  // else starts collapsed until the user expands it.
   const [expanded, setExpanded] = useState<Record<Category, boolean>>({
     Commodity: true,
-    Forex: true,
-    Stock: true,
-    Crypto: true,
+    Forex: false,
+    Stock: false,
+    Crypto: false,
   });
 
   const toggle = (category: Category) => {

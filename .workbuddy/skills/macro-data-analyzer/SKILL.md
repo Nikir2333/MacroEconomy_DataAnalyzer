@@ -66,7 +66,7 @@ Run from the repository root. The price pipeline is intentionally separate from 
 ```bash
 npm run prices        # fetch weekly OHLC, merge, export *_prices.xlsx / *.json
 npm run prices:export # rebuild from data/price-store.json, no network
-npm run all           # CFTC update followed by the price update
+npm run all           # CFTC, weekly price, dividend, HK M2, BTC positioning, then BTC on-chain distribution
 node .workbuddy/skills/macro-data-analyzer/scripts/verify_prices.js
 ```
 
@@ -120,6 +120,36 @@ npm run hot-search:export    # rebuild from stored snapshots, no network
 ```
 
 The source is the MIT-licensed `solarhell/hot-search-crawler` JSON on GitHub Pages (`https://solarhell.github.io/hot-search-crawler/latest.json`), which unifies Weibo / Douyin / Xiaohongshu into `{ rank, title, url, hot, tag }`. One snapshot per ISO week at `data/raw/hot-search/<yyyy-Www>.json`; re-running in the same week replaces that week. A failed platform is stored `ok:false` with zero items (Xiaohongshu rate-limits often) — never drop it. Network failure falls back to stored snapshots. The editable concept dictionary is `src/hot-search-concepts.ts` (黄金/白银/英伟达/AI/芯片/机器人/加密/稀土/新能源车/原油/房地产/创新药); CJK keywords are substring-matched, ASCII are whole-word. Rank weight is `(21-rank)/20` (rank 1 = 1.0), summed across matches, divided by the number of platforms that matched — so cross-platform共振 scores higher. `feverIndex = min(100, Σ speculative concept scores)`. Output `output/Stock/hot_search.json` feeds `#/Stock/hot_search`; there is no Excel workbook. Treat it as an attention-crowding gauge: high readings mean narrative saturation, not a price-direction forecast.
+
+### 2f-a. Capture weekly BTC positioning (Crypto)
+
+A weekly observation of CME Bitcoin futures concentration and long/short positioning. Descriptive only — no signal, no backtest. CFTC Legacy COT is the official core; exchange endpoints are auxiliary and best-effort.
+
+```bash
+npm run btc                   # cached archives + fresh exchange snapshot attempt
+npm run btc -- --refresh      # force a new exchange snapshot
+npm run btc:export            # rebuild from local store, no network
+node .workbuddy/skills/macro-data-analyzer/scripts/verify_btc_positioning.js
+```
+
+Two CME contracts (`BITCOIN - CHICAGO MERCANTILE EXCHANGE`, `MICRO BITCOIN - CHICAGO MERCANTILE EXCHANGE`) are parsed from the same six archives the main pipeline uses; they are not in the main `ASSETS` list, so Commodity/Forex workbooks stay untouched. Store is `data/btc-positioning-store.json` keyed by `asset|date` with raw values; ratios and net % of OI are derived at export. Exchange snapshots (one per ISO week under `data/raw/btc-positioning/`) cover Gate.io `BTC_USDT` (snake_case `long_users` / `short_users` / `position_size` / `funding_rate`), Binance top-trader position ratio and OKX long/short ratio. Each source is attempted independently with a 6-second cap; a blocked source is stored `ok:false` with null values, never guessed. Most crypto exchange APIs are blocked by the local proxy — Gate.io is intermittently reachable; treat an all-unavailable week as normal. Output: `output/Crypto/btc_positioning.xlsx` (`All` / `btc` / `btcmicro` / `exchange` / `legend`) and `output/Crypto/btc_positioning.json`. The frontend `#/Crypto/btc` page reuses `AssetPage` + `PositioningChart` (single `btc` asset) plus two analytics sub-charts (long/short ratios, top-4/8 concentration).
+
+### 2f-b. Capture weekly BTC on-chain address distribution (Crypto)
+
+A weekly observation answering "how many addresses hold 60% / 80% of all BTC". It uses the free public page `https://bitcoin.rich/rich-list`, which publishes the balance-band distribution sourced from the public BitInfoCharts rich list — **no API key, no live chain scan**. Blockchair's `/addresses` aggregation is the canonical API but its keyless IP is rate-limited/blacklisted (HTTP 430) from this environment; Coin Metrics' free tier no longer exposes the balance-band metrics; BitInfoCharts itself is Cloudflare-gated for scripts. `bitcoin.rich` is script-accessible and carries an explicit "figures as of" date, so it is the chosen source.
+
+```bash
+npm run btc:distribution             # fetch this week's published snapshot, rebuild outputs
+npm run btc:distribution -- --refresh # force a fresh fetch this week
+npm run btc:distribution:export       # rebuild from stored snapshots only, no network
+node .workbuddy/skills/macro-data-analyzer/scripts/verify_btc_distribution.js
+```
+
+One snapshot per ISO week under `data/raw/btc-distribution/<yyyy-Www>.json`; a failed fetch reuses the last good snapshot with a fresh `capturedAt` but the old `sourceDate`, never inventing values. The "top N addresses hold X% of supply" figures are accumulated directly from published bands from largest to smallest — **no interpolation, no power-law fit**. If a target is crossed inside a band, the reported address count is the band boundary (conservative upper bound) and `exact:false`.
+
+A second, real time series answers "convergence vs expansion": the Coin Metrics Community API (free, no key) supplies daily `AdrBalCnt` (funded addresses) + `SplyCur` (circulating supply), resampled to weekly (last observation per ISO week, 5-year window) and cached at `data/raw/btc-address-trend.json`. On fetch failure the cached raw rows are reused. The per-address average was removed: no free source publishes an exact median-holding time series, so Bitview's keyless daily balance-band counts (`data/raw/btc-balance-bands.json`) are used with the standard grouped-median formula `L + (N/2 − C_before)/f × (U − L)` (uniform within band). Always label `medianBtc` as an **estimate from published bands**, never as a published exact median; no cross-time fitting. The frontend "地址数演变" chart plots funded addresses and `medianBtc`, reading: addresses down + median up = 收敛/收筹码; addresses up + median down = 扩张/派筹码. The low-frequency rich-list panel is **not rendered** (its source date is only quarterly) but its data stays in the workbook. No CFTC top-4/top-8 power-law account-count extrapolation is shown anywhere — CFTC only publishes two anchors, so any "accounts to reach X%" would be a guess.
+
+Output: `output/Crypto/btc_distribution.xlsx` (`bands` / `cumulative` / `thresholds` / `history` / `address_trend` / `legend`) and `output/Crypto/btc_distribution.json` (adds `addressTrend`, `addressTrendSource`, `addressTrendCached`); the frontend renders the address-trend panel under the BTC analytics charts (the rich-list panel is intentionally hidden). Always state the source's "as of" date and the caveat that addresses are not people (exchange/ETF custodians concentrate many users). Descriptive observation only, not a trading signal.
 
 ### 2f. Fetch A-share daily bars
 
@@ -210,6 +240,8 @@ Update `config.ts`, `frontend/src/config.ts`, `references/data_contracts.md`, th
 - VV rolling statistics must use only rows strictly before `t`. Never compute `ampZ`, `pushRank` or `liqRank` from the full sample — that would introduce look-ahead and invalidate the "one standard deviation = normal K" interpretation.
 - Watchlist entries are daily snapshots, not live quotes. Never refresh them from `/api/equity/*` once stored, and never show 涨跌幅 / 年初至今 columns.
 - CFTC and price dates are **different by design**: a report dated Tuesday refers to a Tuesday snapshot, while a price bar ends on that week's Friday. The automation runs Saturday 09:00 so both sources are complete before refresh. Do not "fix" this by rewriting one date to the other; mappings belong in the display layer only.
+- BTC positioning ratios must be long/short levels or net % of open interest — never a week-over-week percentage change of a net position that can cross zero. Exchange snapshots are attached only from the same or an earlier ISO week; never attach a future snapshot to an older report.
+- The CFTC `Total Reportable Positions-Long (All)` header has no leading space after CSV trimming (the Short column does). Preserve this asymmetry or `reportableLong` silently becomes null.
 
 ## Pitfalls
 

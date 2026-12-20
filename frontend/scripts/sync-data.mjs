@@ -44,6 +44,24 @@ for (const category of CATEGORIES) {
 }
 // Dividend heat and HSI/HK M2 are both under Stock, but their payloads are not
 // category-positioning files, so they are synced separately from output/Stock.
+// BTC positioning is a Crypto payload but carries its own name, not the
+// generic crypto.json (which is still reserved for the main CFTC pipeline).
+const cryptoPayloads = [
+  { source: 'btc_positioning.json', target: 'btc_positioning.json' },
+  { source: 'btc_distribution.json', target: 'btc_distribution.json' },
+];
+for (const item of cryptoPayloads) {
+  const source = path.join(outputDir, 'Crypto', item.source);
+  const target = path.join(publicDir, item.target);
+  if (fs.existsSync(source)) {
+    fs.copyFileSync(source, target);
+    copied += 1;
+    console.log(`[sync] ${item.target}`);
+  } else {
+    console.log(`[skip] ${item.target} (not generated)`);
+  }
+}
+
 const stockPayloads = [
   { source: 'dividend.json', target: 'dividend.json' },
   { source: 'hk_m2.json', target: 'hk_m2.json' },

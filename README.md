@@ -100,6 +100,41 @@ npm run equity:app                             # 直接启动前端 dev server
 
 The frontend shim exposes `/api/equity/daily?code=<6-digit>&fqt=...`; it is **local-development only**. Production pages should pre-generate static payloads instead. The chart header's **加入收藏** button stores the latest completed bar into the watchlist (`localStorage`, `ficc-watchlist-v1`, schema v2); the floating panel groups are snapshot-based and deliberately exclude real-time change, change % and YTD.
 
+## BTC weekly positioning observation (Crypto)
+
+A separate weekly observation for CME Bitcoin futures, built on the CFTC Legacy COT archive the main pipeline already downloads. It is the first Crypto dataset and is deliberately **observation-only**: no trading signal, no backtest.
+
+- **Contracts**: standard `BITCOIN - CHICAGO MERCANTILE EXCHANGE` (`btc`) and `MICRO BITCOIN - CHICAGO MERCANTILE EXCHANGE` (`btcmicro`). Both are present in the archive; neither is in the main 11-asset `ASSETS` list, so this pipeline never touches the Commodity / Forex workbooks.
+- **Why CFTC**: official weekly COT data with top-4/8 trader concentration and commercial / noncommercial long-short positions, and it is reachable from this environment. Crypto exchange APIs (Binance / OKX) are blocked by the local proxy; they are captured only as an auxiliary snapshot when reachable.
+- **Core fields**: open interest and its change, noncommercial / commercial / reportable / nonreportable long-short, trader count, and eight CFTC concentration columns (gross/net × top-4/top-8 × long/short). Derived ratios: `ncLongShortRatio`, `comLongShortRatio`, `reportableLongShortRatio`, and net-long as % of open interest (`ncNetPctOi` / `comNetPctOi` / `reportableNetPctOi`). Net % of OI is used instead of week-over-week percentage change of a net position, which can cross zero.
+- **Exchange auxiliary**: one best-effort snapshot per ISO week at `data/raw/btc-positioning/<yyyy-Www>.json`, from Gate.io `BTC_USDT` (`long_users / short_users / position_size / funding_rate`), Binance top-trader position ratio and OKX long/short ratio. Each source is attempted independently with a 6-second cap; a blocked source is stored `ok:false` with no guessed values and never fails the run. Snapshots attach to reports in the same ISO week or the most recent earlier week — never a future one.
+- **Window / store**: rolling five years (`BTC_WINDOW_DAYS = WINDOW_DAYS`), keyed by `asset|date` in `data/btc-positioning-store.json`. Raw CFTC values are stored; ratios are derived at export.
+- **Files**: `output/Crypto/btc_positioning.xlsx` (sheets `All` / `btc` / `btcmicro` / `exchange` / `legend`) and `output/Crypto/btc_positioning.json` (`{ title, updatedAt, windowDays, source, note, columns, assets, rows, snapshots, exchangeSources }`).
+- **Validation**: `node .workbuddy/skills/macro-data-analyzer/scripts/verify_btc_positioning.js` checks sheets, date-descending order, numeric cell types, JSON/Excel consistency, ratio identities, concentration bounds and snapshot honesty.
+
+```bash
+npm run btc                 # cached archives + best-effort exchange snapshot, rebuild outputs
+npm run btc -- --refresh    # force a fresh exchange snapshot (archives stay cached)
+npm run btc:export          # rebuild from the local store only, no network
+```
+
+### BTC on-chain address distribution (weekly, free public source)
+
+A separate observation answers "how many addresses hold 60% / 80% of all BTC". It uses a free public page (`bitcoin.rich/rich-list`) that publishes the balance-band distribution sourced from the public BitInfoCharts rich list — no API key, no live chain scan. One snapshot per ISO week is stored at `data/raw/btc-distribution/<yyyy-Www>.json`; a failed fetch reuses the last good snapshot so the export never loses data.
+
+- **No invented numbers**: the "top N addresses hold X% of supply" figures are accumulated directly from the published bands from largest to smallest. No interpolation or power-law fitting. When a target is crossed inside a band, the reported address count is the band boundary (a conservative upper bound) and is marked `exact:false`.
+- **Address-count time series (convergence/expansion)**: a second, real series from the Coin Metrics Community API (free, no key) supplies daily `AdrBalCnt` (funded addresses) and `SplyCur` (circulating supply), resampled to weekly (last observation per ISO week, 5-year window). It is cached at `data/raw/btc-address-trend.json`; a failed fetch reuses the cached raw response.
+- **Grouped median (replaces the per-address average)**: no free source publishes an exact median-holding time series. Bitview's keyless daily address-balance bands (`data/raw/btc-balance-bands.json`) are used with the standard grouped-median formula `L + (N/2 - C_before)/f × (U - L)` — a published-count-derived **estimate** (uniform within band), never a fitted or invented value. The frontend "地址数演变" chart plots funded addresses and `medianBtc` over 1Y/3Y/5Y and reads direction: addresses down + median up = 收敛/收筹码; addresses up + median down = 扩张/派筹码. The rich-list snapshot above is **not rendered** in the UI because its source date is only quarterly; it remains in the workbook for reference.
+- **Caveats in the output**: addresses are not people (an exchange cold wallet or ETF custodian represents many users); the source is a dated snapshot, not a live scan; descriptive observation only, not a trading signal.
+- **Files**: `output/Crypto/btc_distribution.xlsx` (sheets `bands` / `cumulative` / `thresholds` / `history` / `address_trend` / `legend`) and `output/Crypto/btc_distribution.json` (`{ title, updatedAt, source, sourceUrl, note, latest, cumulative, thresholds, snapshots, addressTrend, addressTrendSource, addressTrendCached }`).
+- **Validation**: `node .workbuddy/skills/macro-data-analyzer/scripts/verify_btc_distribution.js` checks provenance, band totals against the published funded-address count, cumulative monotonicity, threshold traceability to published bands, median/band fields and strictly increasing dates, and workbook sheets.
+
+```bash
+npm run btc:distribution             # fetch this week's published snapshot, rebuild outputs
+npm run btc:distribution -- --refresh # force a fresh fetch this week
+npm run btc:distribution:export       # rebuild from stored snapshots only, no network
+```
+
 ## Quick start
 
 This repository contains **two separate npm projects**, each with its own `package.json`:
@@ -144,8 +179,12 @@ Other collector commands:
 | `npm run hot-search:export` | Rebuild the hot-search payload from stored weekly snapshots without network access |
 | `npm run equity -- <code-or-name>` | Fetch one A-share daily OHLCV series (default 前复权); cached for 10 minutes, `--refresh` forces network |
 | `npm run equity:app` | Start the frontend dev server directly from the repo root |
-| `npm run all` | Run the CFTC, weekly price, dividend, and HSI/HK M2 updates in sequence (A-share daily is on-demand and not included) |
+| `npm run all` | Run the CFTC, weekly price, dividend, HSI/HK M2, BTC positioning, and BTC on-chain distribution updates in sequence (A-share daily and hot-search are on-demand and not included) |
 | `npm run vv` / `npm run vv:demo` | Run the Value–Volume momentum engine on one A-share (or offline synthetic bars); see the dedicated section above |
+| `npm run btc` | Fetch BTC CME positioning from the CFTC archives plus an auxiliary exchange snapshot, export `output/Crypto/btc_positioning.xlsx` / `.json` |
+| `npm run btc:export` | Rebuild the BTC positioning workbook and payload from the local store without network access |
+| `npm run btc:distribution` | Fetch the free public BTC address-distribution snapshot plus Coin Metrics / Bitview address series, derive top-N-vs-supply figures and grouped median, export `output/Crypto/btc_distribution.xlsx` / `.json` |
+| `npm run btc:distribution:export` | Rebuild the BTC distribution workbook and payload from stored snapshots without network access |
 
 ### Stage 2 — start the chart view (`frontend/`)
 
@@ -257,7 +296,9 @@ output/
     hk_m2.json                 # monthly payload for the HSI-HKD脉冲 page
     vv_momentum.xlsx           # VV momentum, sheets All / signals / baseline / legend
     vv_momentum.json           # VV momentum payload for a future frontend page
-  Crypto/.gitkeep
+  Crypto/
+    btc_positioning.xlsx    # BTC CME weekly: All, btc, btcmicro, exchange, legend
+    btc_positioning.json    # browser-ready payload + weekly exchange snapshots
 ```
 
 - Rows are grouped by asset and sorted by date **descending** (latest first).
@@ -305,7 +346,8 @@ Update `config.ts`, `frontend/src/config.ts`, `.workbuddy/skills/macro-data-anal
 
 - CFTC's server intermittently blocks automated downloads. The collector validates the ZIP magic bytes and an internal `.txt` entry, writes to a temporary file, and only replaces the cached archive after validation. A failed refresh keeps the previous valid copy.
 - The store is keyed by `asset|date`; new rows overwrite old ones because CFTC revises past reports.
-- `Stock` holds the dividend heat view, the HSI/HK M2 monthly dataset, the on-demand A股日线 view, the VV calculation layer and the weekly hot-search attention view; `Crypto` and the US equity pipeline are still placeholders. A-share daily bars live only in the gitignored `data/raw/equity-daily/` cache, not in `output/`. Hot-search fever is a retail-attention observation, not a price-direction forecast.
+- `Stock` holds the dividend heat view, the HSI/HK M2 monthly dataset, the on-demand A股日线 view, the VV calculation layer and the weekly hot-search attention view; `Crypto` now holds the weekly BTC CME positioning observation and the US equity pipeline is still a placeholder. A-share daily bars live only in the gitignored `data/raw/equity-daily/` cache, not in `output/`. Hot-search fever is a retail-attention observation, not a price-direction forecast.
+- BTC positioning is descriptive: CFTC CME futures are the official weekly core, exchange snapshots are best-effort auxiliaries whose failed sources stay `ok:false` with no imputed values. Ratios use long/short levels and net % of open interest (never a percentage change of a net position that can cross zero).
 - HK M2 is a descriptive long-cycle join, not a trading signal: `m2_yoy` is the 12-month change of HK-dollar M2 and `m2_pulse` its 3-month acceleration. The latest HKMA months are intentionally null because money-supply data publishes with a lag; do not back-fill them.
 - Calendar alignment: CFTC report dates are Tuesdays; weekly price bars end on Friday. The **CFTC Move** subchart pairs a Tuesday report with the **preceding** Friday bar (for example report `2026-12-01` with the `2026-11-27` price week), because that is the price move the snapshot can have responded to. It is descriptive only — no regression or residual model is fitted. The tooltip shows the report date, week-over-week return, weekly range, and the raw CFTC deltas.
 

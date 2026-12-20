@@ -152,6 +152,167 @@ export interface HkM2Store {
   rows: Record<string, Omit<HkM2Row, 'm2_yoy' | 'm2_pulse'>>;
 }
 
+/** A public exchange endpoint used as a BTC positioning auxiliary snapshot. */
+export interface ExchangeSource {
+  id: string;
+  label: string;
+  url: string;
+}
+
+/**
+ * One weekly BTC report row. Raw CFTC fields are kept verbatim beside a small
+ * set of derived concentration / long-short ratios and optional exchange
+ * snapshot columns. `date` is the CFTC Tuesday report date.
+ */
+export interface BtcPositionRow {
+  asset: string;
+  date: string;
+  oi: number | null;
+  oiChange: number | null;
+  ncLong: number | null;
+  ncShort: number | null;
+  ncSpreading: number | null;
+  comLong: number | null;
+  comShort: number | null;
+  reportableLong: number | null;
+  reportableShort: number | null;
+  nonreportableLong: number | null;
+  nonreportableShort: number | null;
+  tradersTotal: number | null;
+  /** Top-4/8 trader concentration percentages from CFTC (gross and net). */
+  concGross4Long: number | null;
+  concGross4Short: number | null;
+  concGross8Long: number | null;
+  concGross8Short: number | null;
+  concNet4Long: number | null;
+  concNet4Short: number | null;
+  concNet8Long: number | null;
+  concNet8Short: number | null;
+  /** Derived: long / short ratio and net-long as % of open interest. */
+  ncLongShortRatio: number | null;
+  comLongShortRatio: number | null;
+  reportableLongShortRatio: number | null;
+  ncNetPctOi: number | null;
+  comNetPctOi: number | null;
+  reportableNetPctOi: number | null;
+  /** Exchange auxiliary snapshot, captured near the report date. */
+  exchangeCapturedAt: string | null;
+  exchangeSource: string | null;
+  exchangeLongUsers: number | null;
+  exchangeShortUsers: number | null;
+  exchangeUserLongShortRatio: number | null;
+  exchangePositionSize: number | null;
+  exchangeFundingRate: number | null;
+}
+
+/** Persisted BTC store, keyed by `${asset}|${date}`, raw CFTC values only. */
+export interface BtcStore {
+  updatedAt: string;
+  rows: Record<string, BtcCftcRaw>;
+}
+
+/** Raw CFTC subset stored before derivation (no exchange data in the store). */
+export interface BtcCftcRaw {
+  oi: number | null;
+  oiChange: number | null;
+  ncLong: number | null;
+  ncShort: number | null;
+  ncSpreading: number | null;
+  comLong: number | null;
+  comShort: number | null;
+  reportableLong: number | null;
+  reportableShort: number | null;
+  nonreportableLong: number | null;
+  nonreportableShort: number | null;
+  tradersTotal: number | null;
+  concGross4Long: number | null;
+  concGross4Short: number | null;
+  concGross8Long: number | null;
+  concGross8Short: number | null;
+  concNet4Long: number | null;
+  concNet4Short: number | null;
+  concNet8Long: number | null;
+  concNet8Short: number | null;
+}
+
+/** One exchange observation, stored per ISO week under data/raw/btc-positioning. */
+export interface BtcExchangeSnapshot {
+  week: string;
+  capturedAt: string;
+  sources: Array<{
+    id: string;
+    label: string;
+    ok: boolean;
+    error?: string;
+    longUsers: number | null;
+    shortUsers: number | null;
+    userLongShortRatio: number | null;
+    positionSize: number | null;
+    fundingRate: number | null;
+  }>;
+}
+
+/** One balance band from the published on-chain address distribution. */
+export interface BtcDistributionBand {
+  /** Verbatim band label as published, e.g. "100 - 1,000". */
+  label: string;
+  /** Lower bound in BTC (inclusive). */
+  minBtc: number;
+  /** Upper bound in BTC (exclusive); null for the open-ended top band. */
+  maxBtc: number | null;
+  addresses: number;
+  btc: number;
+  /** Share of total BTC supply held by this band, as published percent. */
+  supplyPct: number;
+}
+
+/** One weekly snapshot of the published address distribution (no live scan). */
+export interface BtcDistributionSnapshot {
+  week: string;
+  /** When this collector fetched the page. */
+  capturedAt: string;
+  /** Date the source states the figures are "as of"; blank if not stated. */
+  sourceDate: string;
+  /** Publisher-reported totals used for the share denominators. */
+  totalFundedAddresses: number;
+  totalBtc: number;
+  bands: BtcDistributionBand[];
+}
+
+/** Derived "top N addresses hold at least X% of supply" from published bands. */
+export interface BtcDistributionThreshold {
+  targetPct: number;
+  /** Minimum balance (BTC) an address must hold to be in this top group. */
+  minBtc: number;
+  /** Cumulative address count at/above minBtc. */
+  addresses: number;
+  /** Cumulative supply share at/above minBtc, from published bands. */
+  cumulativePct: number;
+  /** True when the target is reached exactly on a band boundary. */
+  exact: boolean;
+}
+
+/** One weekly point in the funded-address / circulating-supply time series. */
+export interface BtcAddressTrendPoint {
+  /** ISO week key (yyyy-Www), also the chart x-axis label. */
+  week: string;
+  /** Week-ending date (yyyy-mm-dd), the last daily observation in that week. */
+  date: string;
+  /** Number of addresses holding a non-zero balance (Coin Metrics AdrBalCnt). */
+  fundedAddresses: number;
+  /** Circulating supply in BTC at week end (Coin Metrics SplyCur). */
+  circulatingBtc: number;
+  /**
+   * Grouped median of address holdings in BTC, derived from Bitview's published
+   * daily balance-band counts (uniform-within-band assumption). Estimated value.
+   */
+  medianBtc: number | null;
+  /** Published balance band containing the 50th-percentile funded address. */
+  medianBand: string | null;
+  /** Week-over-week change in funded addresses, in percent. */
+  addressChangePct: number | null;
+}
+
 /** Frontend-friendly payload written as JSON beside every Excel workbook. */
 export interface CategoryPayload {
   category: Category;

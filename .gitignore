@@ -18,11 +18,17 @@ data/raw/*.tmp
 data/raw/prices/
 data/raw/dividend/
 data/raw/equity-daily/
+data/raw/btc-positioning/
 
 # Generated data store and exports (rebuilt by the collectors)
 data/positions-store.json
 data/price-store.json
 data/dividend-store.json
+data/btc-positioning-store.json
+data/btc-distribution-store.json
+data/raw/btc-distribution/
+data/raw/btc-address-trend.json
+data/raw/btc-balance-bands.json
 output/**/*.xlsx
 output/**/*.json
 output/*.xlsx

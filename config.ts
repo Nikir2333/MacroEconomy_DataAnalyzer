@@ -2,7 +2,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { AssetMeta, Category, PriceAssetMeta } from './src/types';
+import { AssetMeta, Category, ExchangeSource, PriceAssetMeta } from './src/types';
 
 // Resolve the project root from either the TypeScript source or the compiled
 // dist/ directory, so paths stay identical in development and production.
@@ -240,6 +240,80 @@ const VV_OUTPUT_DIR = path.join(OUTPUT_DIR, 'Stock');
 const VV_XLSX_FILE = path.join(VV_OUTPUT_DIR, 'vv_momentum.xlsx');
 const VV_JSON_FILE = path.join(VV_OUTPUT_DIR, 'vv_momentum.json');
 
+// BTC weekly positioning observation (Crypto). CFTC CME Bitcoin futures are the
+// accessible core: the Legacy COT report carries top-4/8 trader concentration
+// and commercial / noncommercial long-short positions. Two CME contracts are
+// tracked (standard + micro) so neither size class is silently dropped.
+// Crypto exchange APIs are only an auxiliary snapshot: most are blocked by the
+// local proxy, so they are attempted with a short timeout and stored as
+// ok:false instead of failing the whole run. Gate.io is currently reachable.
+const BTC_CONTRACTS: AssetMeta[] = [
+  { key: 'btc', contractName: 'BITCOIN - CHICAGO MERCANTILE EXCHANGE', category: 'Crypto', sheetName: 'btc' },
+  { key: 'btcmicro', contractName: 'MICRO BITCOIN - CHICAGO MERCANTILE EXCHANGE', category: 'Crypto', sheetName: 'btcmicro' },
+];
+const BTC_CONTRACT_NAMES: Record<string, string> = Object.fromEntries(
+  BTC_CONTRACTS.map((asset) => [asset.contractName, asset.key]),
+);
+const BTC_ASSET_META: Record<string, AssetMeta> = Object.fromEntries(
+  BTC_CONTRACTS.map((asset) => [asset.key, asset]),
+);
+const BTC_WINDOW_DAYS = WINDOW_DAYS;
+const BTC_OUTPUT_DIR = path.join(OUTPUT_DIR, 'Crypto');
+const BTC_XLSX_FILE = path.join(BTC_OUTPUT_DIR, 'btc_positioning.xlsx');
+const BTC_JSON_FILE = path.join(BTC_OUTPUT_DIR, 'btc_positioning.json');
+const BTC_STORE_FILE = path.join(DATA_DIR, 'btc-positioning-store.json');
+const BTC_RAW_DIR = path.join(DATA_DIR, 'raw', 'btc-positioning');
+
+// BTC on-chain address distribution (free public source, no key). The
+// distribution is a snapshot published by bitcoin.rich sourced from the public
+// BitInfoCharts rich list; it is NOT a live chain scan. We store one snapshot
+// per ISO week and derive the "top N addresses hold X% of supply" bands from
+// the published figures — no power-law fitting or invented numbers.
+const BTC_DISTRIBUTION_URL = 'https://bitcoin.rich/rich-list';
+const BTC_DISTRIBUTION_STORE_FILE = path.join(DATA_DIR, 'btc-distribution-store.json');
+const BTC_DISTRIBUTION_RAW_DIR = path.join(DATA_DIR, 'raw', 'btc-distribution');
+const BTC_DISTRIBUTION_XLSX_FILE = path.join(BTC_OUTPUT_DIR, 'btc_distribution.xlsx');
+const BTC_DISTRIBUTION_JSON_FILE = path.join(BTC_OUTPUT_DIR, 'btc_distribution.json');
+
+// BTC address-count time series (Coin Metrics Community API, free, no key).
+// Provides real daily history for the number of funded addresses (AdrBalCnt)
+// and circulating supply (SplyCur), resampled to weekly. This is a network-wide
+// address series — NOT the top-holder concentration from the published bands.
+// A failed fetch reuses the cached raw response so the export never loses data.
+const COINMETRICS_COMMUNITY_URL = 'https://community-api.coinmetrics.io/v4/timeseries/asset-metrics';
+const BTC_ADDRESS_TREND_CACHE = path.join(DATA_DIR, 'raw', 'btc-address-trend.json');
+const BTC_ADDRESS_TREND_YEARS = 5;
+
+// Median holdings need a published address-balance distribution. Coin Metrics
+// Community and other free sources publish only band counts, never an exact
+// median, so we use Bitview's free, keyless daily balance-band series and apply
+// the standard grouped-median formula (explicitly labelled as an estimate).
+// Nothing is fitted or extrapolated: every input is a published band count.
+const BITVIEW_API_URL = 'https://bitview.space/api';
+const BTC_MEDIAN_BANDS_CACHE = path.join(DATA_DIR, 'raw', 'btc-balance-bands.json');
+
+// Exchange snapshots are point-in-time auxiliaries capped by a short timeout.
+// Include the two most common public long/short endpoints plus Gate.io's
+// contract stats (long_users / short_users / position_size) which is reachable
+// from this environment. Each source is attempted independently.
+const BTC_EXCHANGE_SOURCES: ExchangeSource[] = [
+  {
+    id: 'gateio',
+    label: 'Gate.io BTC_USDT perpetual',
+    url: 'https://api.gateio.ws/api/v4/futures/usdt/contracts/BTC_USDT',
+  },
+  {
+    id: 'binance',
+    label: 'Binance USD-M BTC top trader position ratio',
+    url: 'https://fapi.binance.com/futures/data/topLongShortPositionRatio?symbol=BTCUSDT&period=1d&limit=1',
+  },
+  {
+    id: 'okx',
+    label: 'OKX BTC long/short ratio',
+    url: 'https://www.okx.com/api/v5/rubik/stat/contracts/long-short-ratio?ccy=BTC&period=1D',
+  },
+];
+
 // CSIndex serves the official valuation sheet as a legacy .xls (recent ~20
 // trading days only). dividend_yield2 is the correct field for dividend-weighted indices.
 const CSINDEX_INDICATOR_URL =
@@ -299,6 +373,26 @@ export {
   VV_OUTPUT_DIR,
   VV_XLSX_FILE,
   VV_JSON_FILE,
+  BTC_CONTRACTS,
+  BTC_CONTRACT_NAMES,
+  BTC_ASSET_META,
+  BTC_WINDOW_DAYS,
+  BTC_OUTPUT_DIR,
+  BTC_XLSX_FILE,
+  BTC_JSON_FILE,
+  BTC_STORE_FILE,
+  BTC_RAW_DIR,
+  BTC_EXCHANGE_SOURCES,
+  BTC_DISTRIBUTION_URL,
+  BTC_DISTRIBUTION_STORE_FILE,
+  BTC_DISTRIBUTION_RAW_DIR,
+  BTC_DISTRIBUTION_XLSX_FILE,
+  BTC_DISTRIBUTION_JSON_FILE,
+  COINMETRICS_COMMUNITY_URL,
+  BTC_ADDRESS_TREND_CACHE,
+  BTC_ADDRESS_TREND_YEARS,
+  BITVIEW_API_URL,
+  BTC_MEDIAN_BANDS_CACHE,
   CSINDEX_INDICATOR_URL,
   CHINABOND_HISTORY_URL,
   QVIX_CSV_URL,

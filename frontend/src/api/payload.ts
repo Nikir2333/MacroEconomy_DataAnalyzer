@@ -9,10 +9,87 @@ import type {
   GlobalHeatPayload,
   HkM2Payload,
   HotSearchPayload,
+  PositionRow,
   PricePayload,
 } from '../types';
 
+// The BTC collector writes flat numeric keys (ncLong, comShort, oi, …) rather
+// than the raw CFTC legacy headers used by the Commodity/Forex payloads. Map
+// them onto the same header keys so PositioningChart / METRICS work unchanged.
+const BTC_TO_CFTC: Record<string, string> = {
+  oi: 'Open Interest (All)',
+  ncLong: 'Noncommercial Positions-Long (All)',
+  ncShort: 'Noncommercial Positions-Short (All)',
+  ncSpreading: 'Noncommercial Positions-Spreading (All)',
+  comLong: 'Commercial Positions-Long (All)',
+  comShort: 'Commercial Positions-Short (All)',
+};
+
+interface BtcPayload {
+  title: string;
+  updatedAt: string;
+  columns: string[];
+  assets: string[];
+  rows: Array<Record<string, string | number | null>>;
+}
+
+export interface BtcDistributionBandView {
+  label: string;
+  minBtc: number;
+  maxBtc: number | null;
+  addresses: number;
+  btc: number;
+  supplyPct: number;
+}
+export interface BtcDistributionCumulativeView {
+  minBtc: number;
+  label: string;
+  addresses: number;
+  btc: number;
+  cumulativePct: number;
+}
+export interface BtcDistributionThresholdView {
+  targetPct: number;
+  minBtc: number;
+  addresses: number;
+  cumulativePct: number;
+  exact: boolean;
+}
+export interface BtcDistributionSnapshotView {
+  week: string;
+  capturedAt: string;
+  sourceDate: string;
+  totalFundedAddresses: number;
+  totalBtc: number;
+  bands: BtcDistributionBandView[];
+}
+export interface BtcAddressTrendView {
+  week: string;
+  date: string;
+  fundedAddresses: number;
+  circulatingBtc: number;
+  medianBtc: number | null;
+  medianBand: string | null;
+  addressChangePct: number | null;
+}
+export interface BtcDistributionPayload {
+  title: string;
+  updatedAt: string;
+  source: string;
+  sourceUrl: string;
+  note: string;
+  latest: BtcDistributionSnapshotView | null;
+  cumulative: BtcDistributionCumulativeView[];
+  thresholds: BtcDistributionThresholdView[];
+  snapshots: BtcDistributionSnapshotView[];
+  addressTrend: BtcAddressTrendView[];
+  addressTrendSource: string;
+  addressTrendCached: boolean;
+}
+
 const payloadCache = new Map<Category, Promise<CategoryPayload>>();
+const btcCache: { current: Promise<CategoryPayload> | null } = { current: null };
+let btcDistributionCache: Promise<BtcDistributionPayload | null> | null = null;
 const priceCache = new Map<Category, Promise<PricePayload>>();
 let dividendCache: Promise<DividendPayload> | null = null;
 let hkM2Cache: Promise<HkM2Payload> | null = null;
@@ -31,6 +108,66 @@ export function loadPayload(category: Category): Promise<CategoryPayload> {
     payloadCache.set(category, request);
   }
   return payloadCache.get(category)!;
+}
+
+/**
+ * BTC positioning payload. Written by `npm run btc` as btc_positioning.json
+ * with flat numeric keys; adapted here to the shared CategoryPayload shape so
+ * the exact same AssetPage + PositioningChart render as for Commodity.
+ * Only the standard CME Bitcoin contract (`btc`) is exposed — `btcmicro` is
+ * intentionally hidden from the UI.
+ */
+export function loadBtcPayload(): Promise<CategoryPayload> {
+  if (!btcCache.current) {
+    btcCache.current = fetch(`${import.meta.env.BASE_URL}data/btc_positioning.json`)
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(
+            `BTC payload not found (${response.status}). Run \`npm run btc\` first.`,
+          );
+        }
+        return response.json() as Promise<BtcPayload>;
+      })
+      .then((raw): CategoryPayload => {
+        const rows: PositionRow[] = raw.rows
+          .filter((row) => row.asset === 'btc')
+          .map((row) => {
+            const values: Record<string, string | number> = {};
+            for (const [flat, header] of Object.entries(BTC_TO_CFTC)) {
+              const value = row[flat];
+              values[header] = typeof value === 'number' && Number.isFinite(value) ? value : 0;
+            }
+            // Carry the raw flat keys through as well: the BTC analytics
+            // sub-charts (long/short ratios, concentration) read these directly.
+            for (const [key, value] of Object.entries(row)) {
+              if (key === 'asset' || key === 'date') continue;
+              if (typeof value === 'number' && Number.isFinite(value)) values[key] = value;
+            }
+            return { asset: 'btc', date: String(row.date), values };
+          });
+        return {
+          category: 'Crypto',
+          updatedAt: raw.updatedAt,
+          columns: Object.values(BTC_TO_CFTC),
+          assets: ['btc'],
+          rows,
+        };
+      });
+  }
+  return btcCache.current;
+}
+
+/** Weekly published BTC address distribution. Optional until `npm run btc:distribution` runs. */
+export function loadBtcDistributionPayload(): Promise<BtcDistributionPayload | null> {
+  if (!btcDistributionCache) {
+    btcDistributionCache = fetch(`${import.meta.env.BASE_URL}data/btc_distribution.json`)
+      .then((response) => {
+        if (!response.ok) return null;
+        return response.json() as Promise<BtcDistributionPayload>;
+      })
+      .catch(() => null);
+  }
+  return btcDistributionCache;
 }
 
 export function loadPricePayload(category: Category): Promise<PricePayload> {
