@@ -18,15 +18,18 @@ import { BtcExchangeSnapshot, BtcPositionRow } from './types';
 const COLUMNS = [
   'asset', 'date',
   'oi', 'oiChange',
-  'ncLong', 'ncShort', 'ncSpreading',
-  'comLong', 'comShort',
+  'dealerLong', 'dealerShort', 'dealerSpreading',
+  'assetMgrLong', 'assetMgrShort', 'assetMgrSpreading',
+  'levMoneyLong', 'levMoneyShort', 'levMoneySpreading',
+  'otherReptLong', 'otherReptShort', 'otherReptSpreading',
   'reportableLong', 'reportableShort',
   'nonreportableLong', 'nonreportableShort',
   'tradersTotal',
   'concGross4Long', 'concGross4Short', 'concGross8Long', 'concGross8Short',
   'concNet4Long', 'concNet4Short', 'concNet8Long', 'concNet8Short',
-  'ncLongShortRatio', 'comLongShortRatio', 'reportableLongShortRatio',
-  'ncNetPctOi', 'comNetPctOi', 'reportableNetPctOi',
+  'dealerLongShortRatio', 'assetMgrLongShortRatio', 'levMoneyLongShortRatio',
+  'reportableLongShortRatio',
+  'dealerNetPctOi', 'assetMgrNetPctOi', 'levMoneyNetPctOi', 'reportableNetPctOi',
   'exchangeCapturedAt', 'exchangeSource',
   'exchangeLongUsers', 'exchangeShortUsers', 'exchangeUserLongShortRatio',
   'exchangePositionSize', 'exchangeFundingRate',
@@ -89,17 +92,22 @@ function addLegendSheet(wb: ExcelJS.Workbook): void {
   const ws = wb.addWorksheet('legend');
   ws.addRow(['field', 'meaning']);
   const entries: Array<[string, string]> = [
-    ['date', 'CFTC report date (Tuesday), ISO yyyy-mm-dd'],
+    ['date', 'CFTC report date, ISO yyyy-mm-dd'],
     ['oi / oiChange', 'Open interest and its weekly change, all reportable categories'],
-    ['nc* / com*', 'Noncommercial / Commercial long, short and spreading positions'],
+    ['dealer*', 'TFF Dealer / Intermediary long, short and spreading positions'],
+    ['assetMgr*', 'TFF Asset Manager / Institutional long, short and spreading positions'],
+    ['levMoney*', 'TFF Leveraged Funds long, short and spreading positions'],
+    ['otherRept*', 'TFF Other Reportables long, short and spreading positions'],
     ['reportable* / nonreportable*', 'Total reportable and nonreportable long/short positions'],
     ['concGross4/8*', 'Top 4 / 8 traders concentration, gross long/short, % of OI'],
     ['concNet4/8*', 'Top 4 / 8 traders concentration, net long/short, % of OI'],
-    ['ncLongShortRatio', 'Noncommercial long / short; null when short is zero'],
-    ['comLongShortRatio', 'Commercial long / short; null when short is zero'],
+    ['dealerLongShortRatio', 'Dealer long / short; null when short is zero'],
+    ['assetMgrLongShortRatio', 'Asset Manager long / short; null when short is zero'],
+    ['levMoneyLongShortRatio', 'Leveraged Funds long / short; null when short is zero'],
     ['reportableLongShortRatio', 'Total reportable long / short; null when short is zero'],
-    ['ncNetPctOi', '(Noncommercial long - short) / open interest x 100, cross-zero safe'],
-    ['comNetPctOi', '(Commercial long - short) / open interest x 100, cross-zero safe'],
+    ['dealerNetPctOi', '(Dealer long - short) / open interest x 100, cross-zero safe'],
+    ['assetMgrNetPctOi', '(Asset Manager long - short) / open interest x 100, cross-zero safe'],
+    ['levMoneyNetPctOi', '(Leveraged Funds long - short) / open interest x 100, cross-zero safe'],
     ['reportableNetPctOi', '(Reportable long - short) / open interest x 100, cross-zero safe'],
     ['exchange*', 'Weekly auxiliary snapshot; ratio meaning depends on exchangeSource'],
     ['exchangeUserLongShortRatio', 'Gate.io long_users/short_users; Binance/OKX report position ratio'],
@@ -130,14 +138,15 @@ export async function exportBtcPositioning(
   await wb.xlsx.writeFile(BTC_XLSX_FILE);
 
   const payload: BtcPayload = {
-    title: 'BTC weekly positioning: concentration and long/short',
+    title: 'BTC weekly positioning: TFF trader categories and concentration',
     updatedAt: new Date().toISOString(),
     windowDays: BTC_WINDOW_DAYS,
-    source: 'CFTC Legacy COT (CME Bitcoin futures), weekly; exchange snapshots auxiliary',
+    source: 'CFTC Traders in Financial Futures (TFF, CME Bitcoin futures), weekly; exchange snapshots auxiliary',
     note:
-      'CFTC data is official weekly positioning as of Tuesday; exchange snapshots are best-effort ' +
-      'weekly captures whose ratio definition varies by source. Descriptive observation only, ' +
-      'not a trading signal. Blocked sources are stored as ok:false and never filled with guesses.',
+      'CFTC TFF classifies reportable traders by firm type (Dealer / Asset Manager / Leveraged Funds / ' +
+      'Other Reportables); it is a reclassification, not an exact sum of Legacy Commercial / Non-commercial. ' +
+      'Exchange snapshots are best-effort weekly captures whose ratio definition varies by source. ' +
+      'Descriptive observation only, not a trading signal. Blocked sources are stored as ok:false and never filled with guesses.',
     columns: [...COLUMNS],
     assets,
     rows,

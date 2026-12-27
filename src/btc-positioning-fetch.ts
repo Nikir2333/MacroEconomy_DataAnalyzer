@@ -2,11 +2,13 @@
 
 // Fetch layer for the weekly BTC positioning observation.
 //
-// The core is the CFTC Legacy COT archive (same files the main pipeline uses).
-// It is weekly, official, and reachable from this environment. The exchange
-// endpoints are auxiliary: they are attempted with a short timeout and a
-// NetworkErrorQA-style fallback — a blocked source is stored as ok:false and
-// never prevents the CFTC core from being exported.
+// The core is the CFTC TFF (Traders in Financial Futures) archive, the
+// disaggregated report family covering financial contracts including CME
+// Bitcoin futures. Legacy COT is not used: its Commercial / Non-commercial
+// split mixes dealers with speculators. The exchange endpoints are auxiliary:
+// they are attempted with a short timeout and a NetworkErrorQA-style fallback
+// — a blocked source is stored as ok:false and never prevents the CFTC core
+// from being exported.
 
 import fs from 'fs';
 import path from 'path';
@@ -14,9 +16,9 @@ import { execFileSync } from 'child_process';
 import AdmZip from 'adm-zip';
 import {
   RAW_DIR,
-  LEGACY_FILES,
-  DATE_COL,
-  NAME_COL,
+  TFF_FILES,
+  CFTC_REPORT_DATE_COL,
+  CFTC_REPORT_NAME_COL,
   BTC_CONTRACT_NAMES,
   BTC_WINDOW_DAYS,
   BTC_RAW_DIR,
@@ -52,35 +54,42 @@ function toRaw(row: Record<string, string>): BtcCftcRaw {
     return Number.isFinite(value) ? value : null;
   };
   return {
-    oi: num('Open Interest (All)'),
-    oiChange: num('Change in Open Interest (All)'),
-    ncLong: num('Noncommercial Positions-Long (All)'),
-    ncShort: num('Noncommercial Positions-Short (All)'),
-    ncSpreading: num('Noncommercial Positions-Spreading (All)'),
-    comLong: num('Commercial Positions-Long (All)'),
-    comShort: num('Commercial Positions-Short (All)'),
-    reportableLong: num('Total Reportable Positions-Long (All)'),
-    reportableShort: num('Total Reportable Positions-Short (All)'),
-    nonreportableLong: num('Nonreportable Positions-Long (All)'),
-    nonreportableShort: num('Nonreportable Positions-Short (All)'),
-    tradersTotal: num('Traders-Total (All)'),
-    concGross4Long: num('Concentration-Gross LT = 4 TDR-Long (All)'),
-    concGross4Short: num('Concentration-Gross LT =4 TDR-Short (All)'),
-    concGross8Long: num('Concentration-Gross LT =8 TDR-Long (All)'),
-    concGross8Short: num('Concentration-Gross LT =8 TDR-Short (All)'),
-    concNet4Long: num('Concentration-Net LT =4 TDR-Long (All)'),
-    concNet4Short: num('Concentration-Net LT =4 TDR-Short (All)'),
-    concNet8Long: num('Concentration-Net LT =8 TDR-Long (All)'),
-    concNet8Short: num('Concentration-Net LT =8 TDR-Short (All)'),
+    oi: num('Open_Interest_All'),
+    oiChange: num('Change_in_Open_Interest_All'),
+    dealerLong: num('Dealer_Positions_Long_All'),
+    dealerShort: num('Dealer_Positions_Short_All'),
+    dealerSpreading: num('Dealer_Positions_Spread_All'),
+    assetMgrLong: num('Asset_Mgr_Positions_Long_All'),
+    assetMgrShort: num('Asset_Mgr_Positions_Short_All'),
+    assetMgrSpreading: num('Asset_Mgr_Positions_Spread_All'),
+    levMoneyLong: num('Lev_Money_Positions_Long_All'),
+    levMoneyShort: num('Lev_Money_Positions_Short_All'),
+    levMoneySpreading: num('Lev_Money_Positions_Spread_All'),
+    otherReptLong: num('Other_Rept_Positions_Long_All'),
+    otherReptShort: num('Other_Rept_Positions_Short_All'),
+    otherReptSpreading: num('Other_Rept_Positions_Spread_All'),
+    reportableLong: num('Tot_Rept_Positions_Long_All'),
+    reportableShort: num('Tot_Rept_Positions_Short_All'),
+    nonreportableLong: num('NonRept_Positions_Long_All'),
+    nonreportableShort: num('NonRept_Positions_Short_All'),
+    tradersTotal: num('Traders_Tot_All'),
+    concGross4Long: num('Conc_Gross_LE_4_TDR_Long_All'),
+    concGross4Short: num('Conc_Gross_LE_4_TDR_Short_All'),
+    concGross8Long: num('Conc_Gross_LE_8_TDR_Long_All'),
+    concGross8Short: num('Conc_Gross_LE_8_TDR_Short_All'),
+    concNet4Long: num('Conc_Net_LE_4_TDR_Long_All'),
+    concNet4Short: num('Conc_Net_LE_4_TDR_Short_All'),
+    concNet8Long: num('Conc_Net_LE_8_TDR_Long_All'),
+    concNet8Short: num('Conc_Net_LE_8_TDR_Short_All'),
   };
 }
 
-/** Read tracked BTC contracts from local archives, newest week first. */
+/** Read tracked BTC contracts from local TFF archives, newest week first. */
 export function fetchBtcCftcRows(): Array<{ asset: string; date: string; raw: BtcCftcRaw }> {
   const cutoff = daysAgo(BTC_WINDOW_DAYS).toISOString().slice(0, 10);
   const byKey = new Map<string, { asset: string; date: string; raw: BtcCftcRaw }>();
 
-  for (const file of LEGACY_FILES) {
+  for (const file of TFF_FILES) {
     const full = path.join(RAW_DIR, file);
     if (!fs.existsSync(full)) throw new Error(`missing archive: ${full}`);
     const zip = new AdmZip(full);
@@ -89,9 +98,9 @@ export function fetchBtcCftcRows(): Array<{ asset: string; date: string; raw: Bt
     const table = parse(zip.readAsText(entry, 'utf8'));
 
     for (const row of table.rows) {
-      const asset = BTC_CONTRACT_NAMES[row[NAME_COL]];
+      const asset = BTC_CONTRACT_NAMES[row[CFTC_REPORT_NAME_COL]];
       if (!asset) continue;
-      const date = (row[DATE_COL] ?? '').slice(0, 10);
+      const date = (row[CFTC_REPORT_DATE_COL] ?? '').slice(0, 10);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < cutoff) continue;
       // Later files win where the same week appears in two annual archives.
       byKey.set(`${asset}|${date}`, { asset, date, raw: toRaw(row) });

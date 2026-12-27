@@ -13,16 +13,20 @@ import type {
   PricePayload,
 } from '../types';
 
-// The BTC collector writes flat numeric keys (ncLong, comShort, oi, …) rather
-// than the raw CFTC legacy headers used by the Commodity/Forex payloads. Map
-// them onto the same header keys so PositioningChart / METRICS work unchanged.
-const BTC_TO_CFTC: Record<string, string> = {
-  oi: 'Open Interest (All)',
-  ncLong: 'Noncommercial Positions-Long (All)',
-  ncShort: 'Noncommercial Positions-Short (All)',
-  ncSpreading: 'Noncommercial Positions-Spreading (All)',
-  comLong: 'Commercial Positions-Long (All)',
-  comShort: 'Commercial Positions-Short (All)',
+// The BTC collector writes flat numeric TFF keys (dealerLong, levMoneyShort,
+// oi, …) rather than raw CFTC headers. Map them onto the TFF column names so
+// PositioningChart / METRICS_BY_CATEGORY.Crypto work unchanged.
+const BTC_TO_TFF: Record<string, string> = {
+  oi: 'Open_Interest_All',
+  dealerLong: 'Dealer_Positions_Long_All',
+  dealerShort: 'Dealer_Positions_Short_All',
+  dealerSpreading: 'Dealer_Positions_Spread_All',
+  assetMgrLong: 'Asset_Mgr_Positions_Long_All',
+  assetMgrShort: 'Asset_Mgr_Positions_Short_All',
+  assetMgrSpreading: 'Asset_Mgr_Positions_Spread_All',
+  levMoneyLong: 'Lev_Money_Positions_Long_All',
+  levMoneyShort: 'Lev_Money_Positions_Short_All',
+  levMoneySpreading: 'Lev_Money_Positions_Spread_All',
 };
 
 interface BtcPayload {
@@ -133,7 +137,7 @@ export function loadBtcPayload(): Promise<CategoryPayload> {
           .filter((row) => row.asset === 'btc')
           .map((row) => {
             const values: Record<string, string | number> = {};
-            for (const [flat, header] of Object.entries(BTC_TO_CFTC)) {
+            for (const [flat, header] of Object.entries(BTC_TO_TFF)) {
               const value = row[flat];
               values[header] = typeof value === 'number' && Number.isFinite(value) ? value : 0;
             }
@@ -148,7 +152,7 @@ export function loadBtcPayload(): Promise<CategoryPayload> {
         return {
           category: 'Crypto',
           updatedAt: raw.updatedAt,
-          columns: Object.values(BTC_TO_CFTC),
+          columns: Object.values(BTC_TO_TFF),
           assets: ['btc'],
           rows,
         };

@@ -1,60 +1,60 @@
 # Data Contracts
 
-## Source report
+## Source reports (dual track)
 
-Use the CFTC **Legacy COT** report family. It is the only one that exposes the Commercial / Noncommercial classification requested by this project.
+The active pipeline uses two disjoint CFTC futures-only report families. Legacy COT (`deacot<YYYY>.zip`) is kept only as a reference/bridge archive: it lumps Swap Dealers into "Commercial", so a "commercial short" mixes physical hedgers with banks hedging OTC swaps.
+
+| Family | Category | Annual archive | Columns (incl. asset + date) | Trader classes |
+| --- | --- | --- | --- | --- |
+| Disaggregated COT | Commodity | `fut_disagg_txt<YYYY>.zip` | 193 (191 + 2) | `Prod_Merc`, `Swap`, `M_Money`, `Other_Rept` |
+| TFF | Forex, Crypto | `fut_fin_txt<YYYY>.zip` | 89 (87 + 2) | `Dealer`, `Asset_Mgr`, `Lev_Money`, `Other_Rept` |
 
 - Base URL: `https://www.cftc.gov/files/dea/history/`
-- File pattern: `deacot<YYYY>.zip`, one per year.
-- The current-year archive grows every Friday.
-- Release time: Friday 15:30 US Eastern, referring to the prior Tuesday's close.
+- One archive per year; the current-year archive grows weekly. Release time: Friday 15:30 US Eastern, normally referring to the prior Tuesday's close (some 2026 reports use Monday/Wednesday report dates).
 - Inside each ZIP is a single comma-separated `.txt` file with a header row.
-
-Do not switch to the Disaggregated or TFF report families without a deliberate schema change: they use Producer / Swap Dealer / Managed Money or Dealer / Asset Manager / Leveraged Money classifications instead.
+- Date column: `Report_Date_as_YYYY-MM-DD`; contract column: `Market_and_Exchange_Names`.
+- Identity in Disaggregated: `Commercial = Prod_Merc + Swap`, `Non-commercial = M_Money + Other_Rept` (exact to 0 contracts against the Legacy archive). TFF is a **reclassification by firm type**, not an exact sum of the Legacy buckets — never splice Legacy and TFF series as if comparable.
 
 ## Tracked contracts
 
-Values below must match `Market and Exchange Names` verbatim.
+Values below must match `Market_and_Exchange_Names` verbatim. `DISAGG_NAME_TO_ASSET` and `TFF_NAME_TO_ASSET` in `config.ts` keep the two families disjoint.
 
-| Key | Category | Exact contract name |
+| Key | Category | Family | Exact contract name |
+| --- | --- | --- | --- |
+| gold | Commodity | Disaggregated | `GOLD - COMMODITY EXCHANGE INC.` |
+| silver | Commodity | Disaggregated | `SILVER - COMMODITY EXCHANGE INC.` |
+| copper | Commodity | Disaggregated | `COPPER- #1 - COMMODITY EXCHANGE INC.` |
+| wti | Commodity | Disaggregated | `CRUDE OIL, LIGHT SWEET-WTI - ICE FUTURES EUROPE` |
+| usd | Forex | TFF | `USD INDEX - ICE FUTURES U.S.` |
+| eurusd | Forex | TFF | `EURO FX - CHICAGO MERCANTILE EXCHANGE` |
+| gbpusd | Forex | TFF | `BRITISH POUND - CHICAGO MERCANTILE EXCHANGE` |
+| usdjpy | Forex | TFF | `JAPANESE YEN - CHICAGO MERCANTILE EXCHANGE` |
+| audusd | Forex | TFF | `AUSTRALIAN DOLLAR - CHICAGO MERCANTILE EXCHANGE` |
+| nzdusd | Forex | TFF | `NZ DOLLAR - CHICAGO MERCANTILE EXCHANGE` |
+| usdcad | Forex | TFF | `CANADIAN DOLLAR - CHICAGO MERCANTILE EXCHANGE` |
+| btc | Crypto | TFF | `BITCOIN - CHICAGO MERCANTILE EXCHANGE` |
+| btcmicro | Crypto | TFF | `MICRO BITCOIN - CHICAGO MERCANTILE EXCHANGE` |
+
+Historical aliases (CFTC renamed four contracts in February 2022, effective 2022-02-08), mapped per family:
+
+| Historical contract name | Family | Maps to asset |
 | --- | --- | --- |
-| gold | Commodity | `GOLD - COMMODITY EXCHANGE INC.` |
-| silver | Commodity | `SILVER - COMMODITY EXCHANGE INC.` |
-| copper | Commodity | `COPPER- #1 - COMMODITY EXCHANGE INC.` |
-| wti | Commodity | `CRUDE OIL, LIGHT SWEET-WTI - ICE FUTURES EUROPE` |
-| usd | Forex | `USD INDEX - ICE FUTURES U.S.` |
-| eurusd | Forex | `EURO FX - CHICAGO MERCANTILE EXCHANGE` |
-| gbpusd | Forex | `BRITISH POUND - CHICAGO MERCANTILE EXCHANGE` |
-| usdjpy | Forex | `JAPANESE YEN - CHICAGO MERCANTILE EXCHANGE` |
-| audusd | Forex | `AUSTRALIAN DOLLAR - CHICAGO MERCANTILE EXCHANGE` |
-| nzdusd | Forex | `NZ DOLLAR - CHICAGO MERCANTILE EXCHANGE` |
-| usdcad | Forex | `CANADIAN DOLLAR - CHICAGO MERCANTILE EXCHANGE` |
-
-Historical aliases (CFTC renamed four contracts in February 2022, effective 2022-02-08):
-
-| Legacy contract name | Maps to asset |
-| --- | --- |
-| `COPPER-GRADE #1 - COMMODITY EXCHANGE INC.` | copper |
-| `BRITISH POUND STERLING - CHICAGO MERCANTILE EXCHANGE` | gbpusd |
-| `NEW ZEALAND DOLLAR - CHICAGO MERCANTILE EXCHANGE` | nzdusd |
-| `U.S. DOLLAR INDEX - ICE FUTURES U.S.` | usd |
+| `COPPER-GRADE #1 - COMMODITY EXCHANGE INC.` | Disaggregated | copper |
+| `BRITISH POUND STERLING - CHICAGO MERCANTILE EXCHANGE` | TFF | gbpusd |
+| `NEW ZEALAND DOLLAR - CHICAGO MERCANTILE EXCHANGE` | TFF | nzdusd |
+| `U.S. DOLLAR INDEX - ICE FUTURES U.S.` | TFF | usd |
 
 Without these aliases the 2021 archive and early 2022 weeks are silently skipped.
 
-Date column: `As of Date in Form YYYY-MM-DD`.
-
 ## Column groups
 
-All 129 source columns are preserved. Commonly inspected groups:
+All source columns of each family are preserved verbatim. Commonly inspected groups:
 
-- `Open Interest (All)` — total open interest.
-- `Noncommercial Positions-Long (All)`, `Noncommercial Positions-Short (All)`, `Noncommercial Positions-Spreading (All)`.
-- `Commercial Positions-Long (All)`, `Commercial Positions-Short (All)`.
-- `Total Reportable Positions-Long (All)`, `Total Reportable Positions-Short (All)`.
-- `Nonreportable Positions-Long (All)`, `Nonreportable Positions-Short (All)`.
-- `Changes` variants, percentages of open interest, and trader counts.
+- Disaggregated: `Open_Interest_All`, `Prod_Merc_Positions_Long_All` / `..._Short_All`, `Swap_Positions_Long_All` / `Swap__Positions_Short_All` / `Swap__Positions_Spread_All` (**double underscore** on the latter two), `M_Money_Positions_Long/Short/Spread_All`, `Other_Rept_Positions_Long/Short/Spread_All`.
+- TFF: `Open_Interest_All`, `Dealer_Positions_Long/Short/Spread_All`, `Asset_Mgr_Positions_Long/Short/Spread_All`, `Lev_Money_Positions_Long/Short/Spread_All`, `Other_Rept_Positions_Long/Short/Spread_All`.
+- Both: `Tot_Rept_Positions_Long/Short_All`, `NonRept_Positions_Long/Short_All`, `Change_in_*`, `Pct_of_OI_*`, `Traders_*`, `Conc_Gross_LE_4/8_TDR_*`, `Conc_Net_LE_4/8_TDR_*`.
 
-The exporter prepends two organising columns: `asset` and `date`. Total column count is therefore 131.
+The exporter prepends two organising columns: `asset` and `date`. Total column count is 193 (Commodity) or 89 (Forex).
 
 ## Output layout
 
@@ -103,7 +103,8 @@ Eastmoney weekly fields are `date, open, close, high, low, ...`. Output columns 
 interface CategoryPayload {
   category: 'Commodity' | 'Forex' | 'Stock' | 'Crypto';
   updatedAt: string;                 // ISO 8601 timestamp
-  columns: string[];                 // asset, date, then 129 raw columns
+  sourceReport?: string;             // CFTC report family behind this payload
+  columns: string[];                 // asset, date, then 191 (Disaggregated) or 87 (TFF) raw columns
   assets: string[];
   rows: Array<{
     asset: string;
@@ -123,7 +124,7 @@ Fetch it directly from the served `output/` directory (or its `public/data/` cop
 
 ## Stock and Crypto (current)
 
-`Stock` is **price/signal-only**; individual equities do not appear in Legacy COT. It currently carries three independent datasets plus one on-demand collector:
+`Stock` is **price/signal-only**; individual equities do not appear in TFF. It currently carries three independent datasets plus one on-demand collector:
 
 1. Dividend thermometer inputs and the reconstructed CDHI signal (below).
 2. HSI / Hong Kong M2 monthly long-cycle join (below).
@@ -268,19 +269,53 @@ A descriptive attention gauge, **not** a trading signal. Source: MIT-licensed `s
 - Validation: no dedicated verifier yet — check JSON parses, `weeks.length >= 1`, `concepts` is an array, board `ok` flags are honest, and feverIndex is finite in 0–100. Empty concept hits in a week are valid. Do not compare `hot` numbers across platforms (different scales); compare ranks and hit structure only.
 - A dormant chip-distribution hook scaffold lives at `frontend/src/store/useChipDistribution.ts`. It is intentionally unreferenced and returns `null`; implement `buildChipBins` only when tick / 分价表 / constituent-weight data is available.
 
+## Xiaohongshu keyword heat — DataXAPI contract (weekly, key-gated)
+
+**State: implemented collector + validator, gated by `DATAXAPI_API_KEY`.** Entry points `npm run xhs-heat` (fetch + rebuild) and `npm run xhs-heat:export` (offline rebuild from snapshots). Without a key the CLI skips the fetch and only rebuilds from stored snapshots — it never fabricates a payload. Not in `npm run all` or the Saturday automation until a key is configured. Goal: a per-keyword attention time series (黄金 / 白银 / BTC / 半导体 / 英伟达 …), descriptive only, not comparable across keywords, not a signal.
+
+**Methodology tiers (unchanged from design).** Official 热点榜 publishes only the structure `热度 = 搜索热度 + 传播热度 + 互动热度 + 点击率`, no weights, no public index tool. Reproducible third-party formulas: 新榜 `0.4×人气 + 0.6×创作`; 千瓜 SOV `品牌互动量/行业互动总量×1000`; 中科网联 below. Cross-provider values are not commensurable.
+
+**Chosen formula (中科网联), per keyword:**
+```
+X     = ln(publishCount + 1)×0.4 + ln(likes + 1)×0.2 + ln(saves + 1)×0.2 + ln(comments + 1)×0.2
+index = round(X² × 10)
+```
+`publishCount` is the 30-day sum of the PGY daily related-content count — **not** the fixed ~20 notes of page one (that would freeze the 0.4 term). `likes/saves/comments` are sums over cleaned notes in the window. Track all four ln components separately for audit. Use the index for one keyword's own trend; never rank keywords by absolute score.
+
+**Data source — DataXAPI, two calls per keyword, no pagination.**
+| Capability | Endpoint | Cost | Fields used |
+| --- | --- | --- | --- |
+| `xiaohongshu.notes.search` | `GET /v1/xiaohongshu/notes/search` | $0.02 | `data.items[].id/title/url/published_at`, `metrics.likes/favorites/comments`, `ext.is_sponsored` (full view) |
+| `xiaohongshu.pgy.keywords.history` | `GET /v1/xiaohongshu/pgy/keywords/history` | $0.04 | `data.item.points[].date/search_index/notes/impressions/views/engagements` |
+
+- Auth: `Authorization: Bearer $DATAXAPI_API_KEY`; fresh `Idempotency-Key` per call; `X-Max-Price` 0.03 / 0.05. 402 is final and surfaces `top_up_url`; `charged:null` means look up `/v1/calls/{request_id}`; `retry` / `retry_after_seconds` govern one retry. Failed calls are not charged. Node `fetch` first, curl fallback.
+- `notes.search` has **no total-result-count**: `page = { next_cursor, cursor_expires_at, has_more, returned }`. A total is only available from the PGY endpoint. `points[].date` is a China-time calendar day written as that day's UTC midnight (ISO date prefix = Beijing yyyy-mm-dd). `points[].notes` is "这一天和这个词有关的内容数" and is explicitly NOT newly published notes (one note counted on several days).
+- Fixed parameters in `config.ts`: `XHS_KEYWORDS` (label/query), `XHS_SORT='latest'`, `XHS_VIEW='full'`, `XHS_WINDOW_DAYS=30`, `XHS_PAGE_LIMIT=20`. Search pages may return short (9–19 notes); budget by calls, not by assumed 20-note pages.
+
+**Three mandatory bias corrections (implemented).**
+1. `publishCount` ≠ page-one note count — it is the 30-day PGY daily-content sum; caveat recorded in the payload note.
+2. Likes/saves/comments are cumulative — sample fixed to `sort=latest` and notes filtered to the same 30-day window.
+3. Sort order defines the sample — fixed sort and recorded capture time; output labelled "固定口径头部样本", never "全量"; promoted notes dropped, cards deduped by id, `sampleSize` recorded.
+
+**Field shapes:**
+- Snapshot `data/raw/xhs-heat/<yyyy-Www>.json`: `{ week, capturedAt, source, sort, windowDays, keywords: XhsKeywordSnapshot[] }`. `XhsKeywordSnapshot = { label, query, ok, notes: XhsNote[], publish: { ok, points: XhsPublishPoint[] }, billing: { notes, publish }, error? }`. `XhsNote = { id, title, url, publishedAt, likes, saves, comments, isPromoted }` (mapped from DataXAPI `favorites`→`saves`, `ext.is_sponsored`→`isPromoted`); `XhsPublishPoint = { date, notes, searchIndex, impressions, views, engagements }`. Failed/empty source: `ok:false`, zero rows, never invented; a failed run keeps the last good snapshots.
+- Derived per keyword (recomputed at build time, not stored raw): `publishCount`, summed `likes/saves/comments`, `sampleSize`, `publishDays`, `lnPublish/lnLikes/lnSaves/lnComments`, `index`.
+- Output `output/Stock/xhs_heat.json`: `{ title, updatedAt, source, sourceUrl, note, formula, windowDays, sort, keywords: XhsSeries[] }`; `XhsSeries = { label, query, ok, points: XhsPoint[] }`; `XhsPoint = { week, date, index, publishCount, likes, saves, comments, sampleSize, publishDays, lnPublish, lnLikes, lnSaves, lnComments, publishWindow }`. Points date-ascending, one self-contained series per keyword — **no cross-keyword ranking field**. `sync-data.mjs` copies to `public/data/xhs_heat.json`.
+
+**Validation:** `node .workbuddy/skills/macro-data-analyzer/scripts/verify_xhs_heat.js` — provenance/source present, per-snapshot `ok` honesty, points date-ascending with unique weeks, `index === round(X²×10)` recomputed from stored ln components, ln-vs-sum identity, constant window/sort, finite non-negative values, and no fabricated data before the first collection.
+
 ## BTC weekly positioning (Crypto, observation only)
 
-A weekly observation of CME Bitcoin futures concentration and long/short positioning. It is the first Crypto dataset and is **descriptive only** — no signal, no backtest. Core source is the CFTC Legacy COT archive already used by the main pipeline; exchange endpoints are auxiliary and best-effort.
+A weekly observation of CME Bitcoin futures concentration and long/short positioning. It is a Crypto dataset and is **descriptive only** — no signal, no backtest. Core source is the CFTC **TFF** archive already used by the main pipeline; exchange endpoints are auxiliary and best-effort.
 
 - Entry points: `npm run btc` (cached archives + fresh snapshot attempt), `npm run btc -- --refresh` (force a new exchange snapshot), `npm run btc:export` (rebuild from store, no network).
 - Contracts: `BITCOIN - CHICAGO MERCANTILE EXCHANGE` (`btc`) and `MICRO BITCOIN - CHICAGO MERCANTILE EXCHANGE` (`btcmicro`). Both are **not** in the main `ASSETS` list, so the main 11-asset workbooks are unchanged.
 - Store: `data/btc-positioning-store.json`, keyed by `${asset}|${date}`, holding raw CFTC values only. Rolling `BTC_WINDOW_DAYS = WINDOW_DAYS`. Ratios are derived at export, never written back to the store.
 - Snapshots: one per ISO week at `data/raw/btc-positioning/<yyyy-Www>.json`. Re-running in the same week replaces that week. Sources are `BTC_EXCHANGE_SOURCES` in `config.ts`: Gate.io `BTC_USDT` contract (snake_case `long_users` / `short_users` / `position_size` / `funding_rate`), Binance top-trader position ratio (`data[0].ratio`), OKX long/short ratio (`data[0].longShortRatio`). Each source is attempted independently with a 6-second cap; a blocked source is stored `ok:false` with all values null (never guessed/omitted). A snapshot attaches to reports in the same ISO week or the most recent earlier week — never a future snapshot.
 - Output workbooks: `output/Crypto/btc_positioning.xlsx` with sheets `All` / `btc` / `btcmicro` / `exchange` / `legend`. Rows date-descending, header frozen + autofilter, ASCII names.
-- Browser payload: `output/Crypto/btc_positioning.json` = `{ title, updatedAt, windowDays, source, note, columns, assets, rows, snapshots, exchangeSources }`. Frontend `#/Crypto/btc` renders only the `btc` asset (btcmicro hidden) via `loadBtcPayload`, which maps flat keys onto CFTC headers and passes raw numeric keys through for the ratio/concentration sub-charts.
-- Columns (35): `asset`, `date`; raw `oi`, `oiChange`, `ncLong`, `ncShort`, `ncSpreading`, `comLong`, `comShort`, `reportableLong`, `reportableShort`, `nonreportableLong`, `nonreportableShort`, `tradersTotal`; concentration `concGross4Long/Short`, `concGross8Long/Short`, `concNet4Long/Short`, `concNet8Long/Short` (percent, 0–100); derived `ncLongShortRatio`, `comLongShortRatio`, `reportableLongShortRatio`, `ncNetPctOi`, `comNetPctOi`, `reportableNetPctOi`; exchange `exchangeCapturedAt`, `exchangeSource`, `exchangeLongUsers`, `exchangeShortUsers`, `exchangeUserLongShortRatio`, `exchangePositionSize`, `exchangeFundingRate`.
+- Browser payload: `output/Crypto/btc_positioning.json` = `{ title, updatedAt, windowDays, source, note, columns, assets, rows, snapshots, exchangeSources }`. Frontend `#/Crypto/btc` renders only the `btc` asset (btcmicro hidden) via `loadBtcPayload`, which maps flat TFF keys onto TFF headers and passes raw numeric keys through for the ratio/concentration sub-charts.
+- Columns (44): `asset`, `date`; raw `oi`, `oiChange`, TFF groups `dealerLong/Short/Spreading`, `assetMgrLong/Short/Spreading`, `levMoneyLong/Short/Spreading`, `otherReptLong/Short/Spreading`, `reportableLong`, `reportableShort`, `nonreportableLong`, `nonreportableShort`, `tradersTotal`; concentration `concGross4Long/Short`, `concGross8Long/Short`, `concNet4Long/Short`, `concNet8Long/Short` (percent, 0–100); derived `dealerLongShortRatio`, `assetMgrLongShortRatio`, `levMoneyLongShortRatio`, `reportableLongShortRatio`, `dealerNetPctOi`, `assetMgrNetPctOi`, `levMoneyNetPctOi`, `reportableNetPctOi`; exchange `exchangeCapturedAt`, `exchangeSource`, `exchangeLongUsers`, `exchangeShortUsers`, `exchangeUserLongShortRatio`, `exchangePositionSize`, `exchangeFundingRate`.
 - Derived formulas: ratio = long / short (null when short is zero); net % = (long − short) / open interest × 100. The net % form is deliberate — a week-over-week percentage change of a net position can cross zero and is meaningless.
-- CFTC header note: `Total Reportable Positions-Long (All)` has **no leading space** after the CSV parser trims it; the Short column does. Do not reintroduce a leading space on the Long key.
 - Validation: `node .workbuddy/skills/macro-data-analyzer/scripts/verify_btc_positioning.js` checks sheets, row counts, JSON/Excel consistency, date-descending order, ratio identities, concentration bounds and `ok:false` honesty for blocked sources.
 
 ## BTC on-chain address distribution (Crypto, observation only)

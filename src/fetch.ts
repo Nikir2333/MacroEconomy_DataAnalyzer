@@ -4,7 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { execFileSync } from 'child_process';
 import AdmZip from 'adm-zip';
-import { RAW_DIR, CFTC_BASE, LEGACY_FILES } from '../config';
+import { RAW_DIR, CFTC_BASE, DISAGG_FILES, TFF_FILES } from '../config';
 import { FetchResult } from './types';
 
 const UA = 'Mozilla/5.0';
@@ -43,66 +43,67 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+async function ensureArchive(name: string, forceRefresh: boolean): Promise<FetchResult> {
+  const dest = path.join(RAW_DIR, name);
+
+  if (isValidZip(dest)) {
+    if (!forceRefresh) {
+      return { file: name, bytes: fs.statSync(dest).size, source: 'cached' };
+    }
+
+    let refreshed = false;
+    try {
+      const temp = `${dest}.tmp`;
+      downloadTo(temp);
+      if (isValidZip(temp)) {
+        fs.renameSync(temp, dest);
+        refreshed = true;
+      } else {
+        fs.unlinkSync(temp);
+      }
+    } catch {
+      const temp = `${dest}.tmp`;
+      if (fs.existsSync(temp)) fs.unlinkSync(temp);
+    }
+    return {
+      file: name,
+      bytes: fs.statSync(dest).size,
+      source: refreshed ? 'refreshed' : 'cached',
+    };
+  }
+
+  // No valid local copy: download must succeed, with retries.
+  let lastErr: unknown = null;
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const temp = `${dest}.tmp`;
+      downloadTo(temp);
+      if (!isValidZip(temp)) throw new Error('invalid ZIP after download');
+      fs.renameSync(temp, dest);
+      lastErr = null;
+      break;
+    } catch (err) {
+      lastErr = err;
+      const temp = `${dest}.tmp`;
+      if (fs.existsSync(temp)) fs.unlinkSync(temp);
+      if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, 2000 * attempt));
+    }
+  }
+  if (lastErr) throw new Error(`failed to download ${name}: ${errorMessage(lastErr)}`);
+  return { file: name, bytes: fs.statSync(dest).size, source: 'downloaded' };
+}
+
 /**
- * Ensure both annual archives exist locally.
+ * Ensure all annual archives for both active report families exist locally.
  * By default a verified local copy is reused; network access happens only
  * with --refresh, and a failed refresh never destroys the cached file.
  */
 export async function fetchAll(forceRefresh = false): Promise<FetchResult[]> {
   fs.mkdirSync(RAW_DIR, { recursive: true });
+  const names = [...DISAGG_FILES, ...TFF_FILES];
   const result: FetchResult[] = [];
-
-  for (const name of LEGACY_FILES) {
-    const dest = path.join(RAW_DIR, name);
-
-    if (isValidZip(dest)) {
-      if (!forceRefresh) {
-        result.push({ file: name, bytes: fs.statSync(dest).size, source: 'cached' });
-        continue;
-      }
-
-      let refreshed = false;
-      try {
-        const temp = `${dest}.tmp`;
-        downloadTo(temp);
-        if (isValidZip(temp)) {
-          fs.renameSync(temp, dest);
-          refreshed = true;
-        } else {
-          fs.unlinkSync(temp);
-        }
-      } catch {
-        const temp = `${dest}.tmp`;
-        if (fs.existsSync(temp)) fs.unlinkSync(temp);
-      }
-      result.push({
-        file: name,
-        bytes: fs.statSync(dest).size,
-        source: refreshed ? 'refreshed' : 'cached',
-      });
-      continue;
-    }
-
-    // No valid local copy: download must succeed, with retries.
-    let lastErr: unknown = null;
-    for (let attempt = 1; attempt <= 3; attempt += 1) {
-      try {
-        const temp = `${dest}.tmp`;
-        downloadTo(temp);
-        if (!isValidZip(temp)) throw new Error('invalid ZIP after download');
-        fs.renameSync(temp, dest);
-        lastErr = null;
-        break;
-      } catch (err) {
-        lastErr = err;
-        const temp = `${dest}.tmp`;
-        if (fs.existsSync(temp)) fs.unlinkSync(temp);
-        if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, 2000 * attempt));
-      }
-    }
-    if (lastErr) throw new Error(`failed to download ${name}: ${errorMessage(lastErr)}`);
-    result.push({ file: name, bytes: fs.statSync(dest).size, source: 'downloaded' });
+  for (const name of names) {
+    result.push(await ensureArchive(name, forceRefresh));
   }
-
   return result;
 }

@@ -13,7 +13,7 @@ import {
   loadPricePayload,
   type BtcDistributionPayload,
 } from '@/api/payload';
-import { ASSETS, DEFAULT_METRICS } from '@/config';
+import { ASSETS, DEFAULT_METRICS_BY_CATEGORY, REPORT_LABELS } from '@/config';
 import type { CategoryPayload, PricePayload, RangeKey } from '@/types';
 import PositioningChart from '@/components/PositioningChart';
 import PriceChart from '@/components/PriceChart';
@@ -29,7 +29,7 @@ export default function AssetPage() {
   const [btcDistribution, setBtcDistribution] = useState<BtcDistributionPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [range, setRange] = useState<RangeKey>('3Y');
-  const [selected, setSelected] = useState<string[]>(DEFAULT_METRICS);
+  const [selected, setSelected] = useState<string[]>(DEFAULT_METRICS_BY_CATEGORY.Commodity);
 
   const assetView = ASSETS.find((item) => item.key === asset && item.category === category);
 
@@ -44,6 +44,7 @@ export default function AssetPage() {
     setBtcDistribution(null);
     setError(null);
     const typedCategory = category as CategoryPayload['category'];
+    setSelected(DEFAULT_METRICS_BY_CATEGORY[typedCategory] ?? []);
 
     // Crypto has a dedicated collector payload (btc_positioning.json); every
     // other category uses the standard per-category positioning file.
@@ -132,7 +133,7 @@ export default function AssetPage() {
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">{assetView.label}</h1>
             <p className="mt-1 text-xs text-muted-foreground">
-              {assetView.sublabel} · CFTC legacy COT · {rowCount} weekly observations
+              {assetView.sublabel} · {REPORT_LABELS[category as CategoryPayload['category']]} · {rowCount} weekly observations
             </p>
           </div>
         </div>

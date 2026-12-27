@@ -47,11 +47,12 @@ interface Props {
 }
 
 type RatioKey =
-  | 'ncLongShortRatio'
-  | 'comLongShortRatio'
+  | 'dealerLongShortRatio'
+  | 'assetMgrLongShortRatio'
+  | 'levMoneyLongShortRatio'
   | 'reportableLongShortRatio'
-  | 'ncNetPctOi'
-  | 'comNetPctOi';
+  | 'dealerNetPctOi'
+  | 'levMoneyNetPctOi';
 
 interface SeriesDef {
   key: RatioKey;
@@ -62,16 +63,17 @@ interface SeriesDef {
 }
 
 const RATIO_SERIES: SeriesDef[] = [
-  { key: 'ncLongShortRatio', label: '非商业多空比', color: '#3b82f6', axis: 0 },
-  { key: 'comLongShortRatio', label: '商业多空比', color: '#2e9e7b', axis: 0 },
-  { key: 'reportableLongShortRatio', label: '报告持仓多空比', color: '#8b5cf6', axis: 0 },
-  { key: 'ncNetPctOi', label: '非商业净头寸/OI%', color: '#f59e0b', axis: 1 },
-  { key: 'comNetPctOi', label: '商业净头寸/OI%', color: '#0ea5e9', axis: 1 },
+  { key: 'dealerLongShortRatio', label: '交易商多空比', color: '#3b82f6', axis: 0 },
+  { key: 'assetMgrLongShortRatio', label: '资管多空比', color: '#2e9e7b', axis: 0 },
+  { key: 'levMoneyLongShortRatio', label: '杠杆基金多空比', color: '#8b5cf6', axis: 0 },
+  { key: 'reportableLongShortRatio', label: '报告持仓多空比', color: '#f59e0b', axis: 0 },
+  { key: 'dealerNetPctOi', label: '交易商净头寸/OI%', color: '#0ea5e9', axis: 1 },
+  { key: 'levMoneyNetPctOi', label: '杠杆基金净头寸/OI%', color: '#ef6c6c', axis: 1 },
 ];
 const DEFAULT_RATIOS: RatioKey[] = [
-  'ncLongShortRatio',
-  'comLongShortRatio',
-  'reportableLongShortRatio',
+  'dealerLongShortRatio',
+  'assetMgrLongShortRatio',
+  'levMoneyLongShortRatio',
 ];
 
 type ConcKey =
@@ -155,7 +157,7 @@ function RatioSubChart({ payload, asset }: Props) {
       itemStyle: { color: s.color },
       emphasis: { focus: 'series' as const },
       data: rows.map((row) => [row.date, num(row.values[s.key])]),
-      ...(s.key === 'ncLongShortRatio'
+      ...(s.key === 'dealerLongShortRatio'
         ? {
             markLine: {
               silent: true,

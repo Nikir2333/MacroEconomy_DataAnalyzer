@@ -19,6 +19,7 @@ data/raw/prices/
 data/raw/dividend/
 data/raw/equity-daily/
 data/raw/btc-positioning/
+data/raw/xhs-heat/
 
 # Generated data store and exports (rebuilt by the collectors)
 data/positions-store.json

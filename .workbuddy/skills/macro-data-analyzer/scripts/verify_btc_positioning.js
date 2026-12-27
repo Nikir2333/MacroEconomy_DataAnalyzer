@@ -46,10 +46,13 @@ const near = (a, b) => Math.abs(a - b) < 0.02;
   check('windowDays is 5y', payload.windowDays === 5 * 365 + 30);
 
   const required = [
-    'asset', 'date', 'oi', 'ncLong', 'ncShort', 'comLong', 'comShort',
-    'concGross4Long', 'concNet4Long', 'ncLongShortRatio', 'ncNetPctOi',
+    'asset', 'date', 'oi',
+    'dealerLong', 'dealerShort', 'assetMgrLong', 'assetMgrShort',
+    'levMoneyLong', 'levMoneyShort', 'otherReptLong', 'otherReptShort',
+    'concGross4Long', 'concNet4Long', 'dealerLongShortRatio', 'dealerNetPctOi',
     'exchangeCapturedAt', 'exchangeSource',
   ];
+  check('source is TFF', String(payload.source).includes('TFF'));
   for (const col of required) {
     check(`column ${col} present`, payload.columns.includes(col));
   }
@@ -79,13 +82,20 @@ const near = (a, b) => Math.abs(a - b) < 0.02;
   let ratioOk = true;
   let netOk = true;
   let ratioCount = 0;
+  const GROUPS = [
+    ['dealerLong', 'dealerShort', 'dealerLongShortRatio', 'dealerNetPctOi'],
+    ['assetMgrLong', 'assetMgrShort', 'assetMgrLongShortRatio', 'assetMgrNetPctOi'],
+    ['levMoneyLong', 'levMoneyShort', 'levMoneyLongShortRatio', 'levMoneyNetPctOi'],
+  ];
   for (const r of payload.rows) {
-    if (r.ncLong !== null && r.ncShort && r.ncLongShortRatio !== null) {
-      ratioCount += 1;
-      if (!near(r.ncLongShortRatio, r.ncLong / r.ncShort)) ratioOk = false;
-    }
-    if (r.oi && r.ncLong !== null && r.ncShort !== null && r.ncNetPctOi !== null) {
-      if (!near(r.ncNetPctOi, ((r.ncLong - r.ncShort) / r.oi) * 100)) netOk = false;
+    for (const [longKey, shortKey, ratioKey, netKey] of GROUPS) {
+      if (r[longKey] !== null && r[shortKey] && r[ratioKey] !== null) {
+        ratioCount += 1;
+        if (!near(r[ratioKey], r[longKey] / r[shortKey])) ratioOk = false;
+      }
+      if (r.oi && r[longKey] !== null && r[shortKey] !== null && r[netKey] !== null) {
+        if (!near(r[netKey], ((r[longKey] - r[shortKey]) / r.oi) * 100)) netOk = false;
+      }
     }
   }
   check('long/short ratios match inputs', ratioOk && ratioCount > 10);
@@ -93,8 +103,9 @@ const near = (a, b) => Math.abs(a - b) < 0.02;
 
   let nonZero = true;
   for (const r of payload.rows) {
-    for (const k of ['ncLongShortRatio', 'comLongShortRatio', 'reportableLongShortRatio',
-      'ncNetPctOi', 'comNetPctOi', 'reportableNetPctOi']) {
+    for (const k of ['dealerLongShortRatio', 'assetMgrLongShortRatio', 'levMoneyLongShortRatio',
+      'reportableLongShortRatio', 'dealerNetPctOi', 'assetMgrNetPctOi',
+      'levMoneyNetPctOi', 'reportableNetPctOi']) {
       if (r[k] !== null && typeof r[k] !== 'number') nonZero = false;
       if (r[k] !== null && !Number.isFinite(r[k])) nonZero = false;
     }

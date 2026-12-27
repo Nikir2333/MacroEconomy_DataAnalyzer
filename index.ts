@@ -10,6 +10,7 @@ import { fetchAll } from './src/fetch';
 import { parseAll } from './src/parse';
 import { loadStore, mergeStore, toSortedRecords } from './src/store';
 import { exportExcel } from './src/export';
+import { Category } from './src/types';
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
@@ -32,21 +33,21 @@ async function main(): Promise<void> {
     return;
   }
 
-  let header: string[];
+  let headers: Partial<Record<Category, string[]>>;
   let records;
 
   if (exportOnly) {
     console.log('[2/4] Reading local store...');
     const store = loadStore();
-    header = store.header || [];
+    headers = store.headers;
     records = toSortedRecords(store);
-    if (!header.length || records.length === 0) {
+    if (!Object.keys(headers).length || records.length === 0) {
       throw new Error('local store is empty; run a full update first');
     }
   } else {
-    console.log('[2/4] Parsing and filtering target contracts...');
+    console.log('[2/4] Parsing Disaggregated (Commodity) and TFF (Forex) archives...');
     const parsed = parseAll();
-    header = parsed.header;
+    headers = parsed.headers;
     console.log(
       `      scanned ${parsed.scanned} rows, matched ${parsed.records.length} ` +
       `(after ${parsed.cutoff})`,
@@ -59,9 +60,10 @@ async function main(): Promise<void> {
   }
 
   console.log('[4/4] Exporting category workbooks...');
-  const outputs = await exportExcel(header, records);
+  const outputs = await exportExcel(headers, records);
   for (const file of outputs) console.log(`      ${file}`);
-  console.log(`      ${records.length} rows x ${header.length + 2} columns total`);
+  const columnTotal = Object.values(headers).reduce((sum, h) => sum + (h?.length ?? 0) + 2, 0);
+  console.log(`      ${records.length} rows; ${columnTotal} columns across category schemas`);
   console.log('Done.');
 }
 

@@ -41,29 +41,35 @@ function styleHeader(ws: ExcelJS.Worksheet): void {
   row.height = 20;
 }
 
+const SOURCE_REPORTS: Partial<Record<Category, string>> = {
+  Commodity: 'CFTC Disaggregated COT (futures only)',
+  Forex: 'CFTC Traders in Financial Futures (TFF, futures only)',
+};
+
 /**
  * Create one workbook per category folder plus a JSON payload for the frontend.
- * All original CFTC columns are preserved; only 'asset' and 'date' are added.
- * Rows are ordered with the latest report date first.
+ * Each category keeps all original columns of its own report family verbatim;
+ * only 'asset' and 'date' are added. Rows are ordered with the latest first.
  */
 export async function exportExcel(
-  header: string[],
+  headers: Partial<Record<Category, string[]>>,
   records: PositionRecord[],
 ): Promise<string[]> {
   fs.mkdirSync(OUTPUT_DIR, { recursive: true });
-  const columns = [...HEADERS, ...header];
   const written: string[] = [];
 
   for (const category of CATEGORIES) {
     const folder = path.join(OUTPUT_DIR, category);
     fs.mkdirSync(folder, { recursive: true });
 
+    const header = headers[category] ?? [];
+    const columns = [...HEADERS, ...header];
     const inCategory = records.filter(
       (rec) => ASSET_META[rec.asset]?.category === category,
     );
 
     // Keep placeholder folders (Stock / Crypto) present even before data exists.
-    if (inCategory.length === 0) {
+    if (inCategory.length === 0 || header.length === 0) {
       const keeper = path.join(folder, '.gitkeep');
       if (!fs.existsSync(keeper)) fs.writeFileSync(keeper, '');
       continue;
@@ -101,6 +107,7 @@ export async function exportExcel(
     const payload: CategoryPayload = {
       category,
       updatedAt: new Date().toISOString(),
+      sourceReport: SOURCE_REPORTS[category],
       columns,
       assets,
       rows: inCategory.map((rec) => {

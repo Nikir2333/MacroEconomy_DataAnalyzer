@@ -1,6 +1,6 @@
 # MacroEconomy DataAnalyzer
 
-A reproducible TypeScript/Node.js market-data workbench. It downloads official CFTC Legacy COT archives, keeps a rolling five-year window, and exports one Excel workbook plus one static JSON payload per category for the bundled React frontend. It also carries independent Stock pipelines: a daily dividend thermometer, a monthly HSI / Hong Kong M2 join, an on-demand A-share daily collector, and a Value–Volume momentum engine.
+A reproducible TypeScript/Node.js market-data workbench. It downloads official CFTC **Disaggregated COT** archives for physical commodities and **Traders in Financial Futures (TFF)** archives for financial contracts (FX and CME Bitcoin), keeps a rolling five-year window, and exports one Excel workbook plus one static JSON payload per category for the bundled React frontend. It also carries independent Stock pipelines: a daily dividend thermometer, a monthly HSI / Hong Kong M2 join, an on-demand A-share daily collector, and a Value–Volume momentum engine.
 
 This repository is a file-based data layer plus a static chart frontend: no database and no hosted API. The A-share page uses a tiny local dev-only HTTP shim (`frontend/scripts/equity-server.mjs`) to call public market-data endpoints on demand; every other payload is a static file.
 
@@ -10,16 +10,18 @@ This repository is a file-based data layer plus a static chart frontend: no data
 
 | Category | Assets | CFTC report |
 | --- | --- | --- |
-| Commodity | gold, silver, copper, WTI crude | Legacy COT (Commercial / Noncommercial) |
-| Forex | USD, EUR, GBP, JPY, NZD, AUD, CAD | Legacy COT (Commercial / Noncommercial) |
+| Commodity | gold, silver, copper, WTI crude | **Disaggregated COT** (Producer/Merchant, Swap Dealers, Managed Money, Other Reportables) |
+| Forex | USD, EUR, GBP, JPY, NZD, AUD, CAD | **TFF** (Dealer/Intermediary, Asset Manager/Institutional, Leveraged Funds, Other Reportables) |
 | Stock | **中国红利热度 / China Dividend Heat Index (000922)** · **HSI / HK M2 pulse** (monthly) · **A股日线** (on-demand, with VV chart) · **热搜关注度** (weekly) · US pending | reconstructed signal + HKMA money supply + A-share OHLCV + price-derived push efficiency + public hot-search attention, not CFTC |
-| Crypto | *reserved* | no source configured yet |
+| Crypto | CME Bitcoin futures (`BITCOIN`, `MICRO BITCOIN`) | **TFF** (same four financial trader categories), plus auxiliary exchange snapshots |
 
-- **Source**: official CFTC annual archives at `https://www.cftc.gov/files/dea/history/deacot<year>.zip`
-- **Frequency**: weekly (CFTC publishes Friday 15:30 ET, report date is the prior Tuesday)
-- **Window**: five rolling years (264 weekly observations per asset, 2021-11-16 onward as of this build). Six archives are scanned — the current year plus the previous five — so the cutoff never starves the earliest year.
-- **Contract renames**: CFTC renamed copper, GBP futures, NZD futures and the USD index in February 2022. Historical aliases are mapped in `config.ts` so the earlier weeks are not lost.
-- **Fields**: all 129 original columns are preserved verbatim, including `Open Interest (All)`, `Noncommercial Positions-Long/Short (All)`, `Commercial Positions-Long/Short (All)` and trader counts. Two organising keys (`asset`, `date`) are prepended.
+- **Why not Legacy COT**: Legacy puts Swap Dealers inside "Commercial", so a "commercial short" reading mixes physical hedgers with banks hedging OTC swaps / index exposure. In Disaggregated, `Commercial = Producer/Merchant + Swap Dealers` and `Non-commercial = Managed Money + Other Reportables` hold exactly (verified to 0 contracts against the Legacy archive across the 2026 weekly reports). TFF is a reclassification by firm type, not an exact sum of the Legacy buckets — do not splice Legacy and TFF series as if they were identical.
+- **Sources**: official CFTC annual futures-only archives at `https://www.cftc.gov/files/dea/history/` — `fut_disagg_txt<year>.zip` (191 columns) for Commodity and `fut_fin_txt<year>.zip` (87 columns) for Forex / Crypto. `deacot<year>.zip` is retained only as a reference/bridge archive.
+- **Xiaohongshu keyword heat**: a separate weekly Stock observation uses DataXAPI (key-gated); see [Xiaohongshu keyword heat](#xiaohongshu-keyword-heat-weekly-dataxapi) below.
+- **Frequency**: weekly (CFTC publishes Friday 15:30 ET; report dates are normally Tuesdays, though recent 2026 reports include Monday/Wednesday dates).
+- **Window**: five rolling years (266 weekly observations per asset, 2021-11-28 onward as of this build). Six archives per family are scanned — the current year plus the previous five — so the cutoff never starves the earliest year.
+- **Contract renames**: CFTC renamed copper, GBP futures, NZD futures and the USD index in February 2022. Historical aliases are mapped in `config.ts` per report family so the earlier weeks are not lost.
+- **Fields**: all original source columns are preserved verbatim — 191 for Disaggregated, 87 for TFF — with two organising keys (`asset`, `date`) prepended (193 / 89 columns total). Note the CFTC double underscore in `Swap__Positions_Short_All` / `Swap__Positions_Spread_All`; date column is `Report_Date_as_YYYY-MM-DD` and contract column is `Market_and_Exchange_Names`.
 
 ## Weekly price data
 
@@ -102,11 +104,11 @@ The frontend shim exposes `/api/equity/daily?code=<6-digit>&fqt=...`; it is **lo
 
 ## BTC weekly positioning observation (Crypto)
 
-A separate weekly observation for CME Bitcoin futures, built on the CFTC Legacy COT archive the main pipeline already downloads. It is the first Crypto dataset and is deliberately **observation-only**: no trading signal, no backtest.
+A separate weekly observation for CME Bitcoin futures, built on the CFTC **TFF (Traders in Financial Futures)** archive the main pipeline already downloads. It is deliberately **observation-only**: no trading signal, no backtest.
 
-- **Contracts**: standard `BITCOIN - CHICAGO MERCANTILE EXCHANGE` (`btc`) and `MICRO BITCOIN - CHICAGO MERCANTILE EXCHANGE` (`btcmicro`). Both are present in the archive; neither is in the main 11-asset `ASSETS` list, so this pipeline never touches the Commodity / Forex workbooks.
-- **Why CFTC**: official weekly COT data with top-4/8 trader concentration and commercial / noncommercial long-short positions, and it is reachable from this environment. Crypto exchange APIs (Binance / OKX) are blocked by the local proxy; they are captured only as an auxiliary snapshot when reachable.
-- **Core fields**: open interest and its change, noncommercial / commercial / reportable / nonreportable long-short, trader count, and eight CFTC concentration columns (gross/net × top-4/top-8 × long/short). Derived ratios: `ncLongShortRatio`, `comLongShortRatio`, `reportableLongShortRatio`, and net-long as % of open interest (`ncNetPctOi` / `comNetPctOi` / `reportableNetPctOi`). Net % of OI is used instead of week-over-week percentage change of a net position, which can cross zero.
+- **Contracts**: standard `BITCOIN - CHICAGO MERCANTILE EXCHANGE` (`btc`) and `MICRO BITCOIN - CHICAGO MERCANTILE EXCHANGE` (`btcmicro`). Both are present in the TFF archive; neither is in the main 11-asset `ASSETS` list, so this pipeline never touches the Commodity / Forex workbooks.
+- **Why CFTC TFF**: official weekly positioning with top-4/8 trader concentration and firm-type long-short positions (`Dealer/Intermediary`, `Asset Manager/Institutional`, `Leveraged Funds`, `Other Reportables`), reachable from this environment. Legacy COT is deliberately not used for BTC. Crypto exchange APIs (Binance / OKX) are blocked by the local proxy; they are captured only as an auxiliary snapshot when reachable.
+- **Core fields**: open interest and its change, dealer / asset-manager / leveraged-fund / other-reportable / reportable / nonreportable long-short-spreading, trader count, and eight CFTC concentration columns (gross/net × top-4/top-8 × long/short). Derived ratios: `dealerLongShortRatio`, `assetMgrLongShortRatio`, `levMoneyLongShortRatio`, `reportableLongShortRatio`, and net-long as % of open interest (`dealerNetPctOi` / `assetMgrNetPctOi` / `levMoneyNetPctOi` / `reportableNetPctOi`). Net % of OI is used instead of week-over-week percentage change of a net position, which can cross zero.
 - **Exchange auxiliary**: one best-effort snapshot per ISO week at `data/raw/btc-positioning/<yyyy-Www>.json`, from Gate.io `BTC_USDT` (`long_users / short_users / position_size / funding_rate`), Binance top-trader position ratio and OKX long/short ratio. Each source is attempted independently with a 6-second cap; a blocked source is stored `ok:false` with no guessed values and never fails the run. Snapshots attach to reports in the same ISO week or the most recent earlier week — never a future one.
 - **Window / store**: rolling five years (`BTC_WINDOW_DAYS = WINDOW_DAYS`), keyed by `asset|date` in `data/btc-positioning-store.json`. Raw CFTC values are stored; ratios are derived at export.
 - **Files**: `output/Crypto/btc_positioning.xlsx` (sheets `All` / `btc` / `btcmicro` / `exchange` / `legend`) and `output/Crypto/btc_positioning.json` (`{ title, updatedAt, windowDays, source, note, columns, assets, rows, snapshots, exchangeSources }`).
@@ -133,6 +135,22 @@ A separate observation answers "how many addresses hold 60% / 80% of all BTC". I
 npm run btc:distribution             # fetch this week's published snapshot, rebuild outputs
 npm run btc:distribution -- --refresh # force a fresh fetch this week
 npm run btc:distribution:export       # rebuild from stored snapshots only, no network
+```
+
+## Xiaohongshu keyword heat (weekly, DataXAPI)
+
+A separate weekly Stock observation that tracks how much a specific investment keyword (黄金 / 白银 / BTC / 半导体 / 英伟达) is being discussed on Xiaohongshu. Descriptive only — not a trading signal, not comparable across keywords, not part of `npm run all` or the Saturday automation.
+
+- **Source**: DataXAPI, two calls per keyword, no pagination. `xiaohongshu.notes.search` (one fixed-sort first page, $0.02) supplies per-note likes / saves / comments and the sponsored flag; `xiaohongshu.pgy.keywords.history` ($0.04) supplies the platform's daily related-content count so 发文 is a real, time-varying figure rather than the fixed page-one note count. About $0.30/week for 5 keywords.
+- **Formula**: `X = ln(发文+1)×0.4 + ln(赞+1)×0.2 + ln(藏+1)×0.2 + ln(评+1)×0.2`, `index = round(X²×10)` (中科网联, unchanged).
+- **Fixed sample**: `sort=latest`, 30-day window, promoted notes dropped, cards deduped by note id. The payload note records the caveat that PGY `notes` is related-content count (one note may be counted on several days), not newly published posts. One self-contained series per keyword; no cross-keyword ranking.
+- **Key**: set `DATAXAPI_API_KEY` in the environment. Never commit it. Without a key the CLI skips the fetch and rebuilds from stored snapshots only.
+- **Files**: snapshots `data/raw/xhs-heat/<yyyy-Www>.json` (gitignored), output `output/Stock/xhs_heat.json`, synced to `public/data/xhs_heat.json` by `npm run sync`. No Excel workbook, no frontend page yet.
+
+```bash
+npm run xhs-heat                       # fetch + rebuild (needs the key)
+npm run xhs-heat:export                # offline rebuild from snapshots
+node .workbuddy/skills/macro-data-analyzer/scripts/verify_xhs_heat.js
 ```
 
 ## Quick start
@@ -185,6 +203,8 @@ Other collector commands:
 | `npm run btc:export` | Rebuild the BTC positioning workbook and payload from the local store without network access |
 | `npm run btc:distribution` | Fetch the free public BTC address-distribution snapshot plus Coin Metrics / Bitview address series, derive top-N-vs-supply figures and grouped median, export `output/Crypto/btc_distribution.xlsx` / `.json` |
 | `npm run btc:distribution:export` | Rebuild the BTC distribution workbook and payload from stored snapshots without network access |
+| `npm run xhs-heat` | Fetch each keyword's first-page notes + 30-day publish counts via DataXAPI (needs `DATAXAPI_API_KEY`), rebuild `output/Stock/xhs_heat.json` |
+| `npm run xhs-heat:export` | Rebuild the Xiaohongshu heat payload from stored snapshots without network access or a key |
 
 ### Stage 2 — start the chart view (`frontend/`)
 
@@ -257,10 +277,10 @@ Layout and behaviour:
 
 - **Sidebar**: shadcn `Badge`/`Button`/`ScrollArea`/`Separator` composition. FICC root -> Commodity / Forex / Stock / Crypto -> asset links. Each category header collapses independently. FX links use trading codes (USD, EUR, GBP, JPY, NZD, AUD, CAD) with the CFTC contract name as a sublabel. Stock lists four dedicated pages (中国红利热度, HSI-HKD脉冲, A股日线, 热搜关注度); Crypto renders an empty state until a source is configured.
 - **One page per asset** routed by hash URL (e.g. `#/Commodity/copper`), so the build deploys as plain static files with no rewrite rules.
-- **Main chart**: wrapped in a shadcn `Card`; a full weekly ECharts line chart. The X axis is a real time axis with a mutually exclusive **1Y / 3Y / 5Y** window (`ToggleGroup`), anchored on the latest report date. Seven selectable primary series — Commercial Short/Long, Noncommercial Short/Long, Noncommercial Total, Commercial Total, Open Interest — are toggled by shadcn `Checkbox` + `Label`. The two "total" series are derived by summing their parts; ECharts auto-scales the Y axis to the visible series.
+- **Main chart**: wrapped in a shadcn `Card`; a full weekly ECharts line chart. The X axis is a real time axis with a mutually exclusive **1Y / 3Y / 5Y** window (`ToggleGroup`), anchored on the latest report date. The selectable series follow the report family (`METRICS_BY_CATEGORY` in `frontend/src/config.ts`): Commodity (Disaggregated) offers Swap Dealers Short/Long/Total, Managed Money Short/Long/Total, Producer/Merchant Short/Long and Open Interest; Forex and Crypto (TFF) offer Dealer Short/Long/Total, Leveraged Funds Short/Long/Total, Asset Manager Short/Long and Open Interest. The "total" series are derived by summing long + short + spreading; ECharts auto-scales the Y axis to the visible series.
 - **Lower panel**: a second shadcn `Card` with a weekly-only **line or candlestick** chart on **Lightweight Charts v5**. One bar per completed Friday week, mutually exclusive **1Y / 3Y / 5Y** window, no K-line settings menu. Colours follow the international convention: **up green / down red**. It reads the independent `*_prices.json` payload; Stock / Crypto show a reserved state until a price source exists.
 - **Subchart indicators**: the catalogue is fixed at **RSI, MACD, ATR, Stochastic, ADX, CFTC Move**. Each asset can enable **zero to three** of them; each selected indicator gets its own pane, computed from weekly bars and re-sliced to the active 1Y / 3Y / 5Y window. `src/store/price-chart.ts` is a **zustand** store persisted to `localStorage` (`ficc-price-chart-v1`, version 3): chart type, range, and `indicatorsByAsset` are saved per contract, so returning to an asset restores its subcharts without reconfiguration.
-- **CFTC Move**: descriptive pairing only — no regression, no explained/residual decomposition. Each CFTC Tuesday report date is mapped to the **preceding Friday's** weekly close (e.g. report `2026-12-01` pairs with the `2026-11-27` bar), because that is the price move the Tuesday snapshot can have responded to. The pane plots that week's close-to-close change as a bar (up green / down red) plus the weekly high-low range. Hovering reveals the original report date, week-over-week return, weekly range, the four CFTC long/short deltas, reportable long/short total deltas, and noncommercial / commercial total deltas. Values are displayed as-is; no model is fitted.
+- **CFTC Move**: descriptive pairing only — no regression, no explained/residual decomposition. Each CFTC report date is mapped to the **preceding Friday's** weekly close (e.g. report `2026-12-01` pairs with the `2026-11-27` bar). The pane plots that week's close-to-close change as a bar (up green / down red) plus the weekly high-low range. Hovering reveals the original report date, week-over-week return, weekly range, and family-specific deltas: Managed Money vs Producer/Merchant + Swap Dealers for Commodity, Leveraged Funds vs Dealer for Forex, plus reportable long/short total deltas. Values are displayed as-is; no model is fitted.
 - **Stock / HSI-HKD脉冲** (`#/Stock/hsi_hkd_pulse`, English: **HSI / HKD Liquidity Pulse**): a dedicated monthly long-cycle page reading `public/data/hk_m2.json`. A two-pane ECharts view plots HSI monthly close vs HK-dollar M2 year-on-year (dual axes) on top, and the M2 pulse (quarterly change of yoy, red acceleration / blue deceleration bars with a zero line) below; 1Y/3Y/5Y range toggle, shared tooltip. Both derived columns come from the collector, not recomputed in the browser. A methodology panel documents the formulas, USD-HKD liquidity framing, sources, and caveats.
 - **Stock / 中国红利热度** (`#/Stock/cn_dividend_heat`, English: **China Dividend Heat Index / CDHI**): a dedicated daily page reading `public/data/dividend.json`. A three-pane ECharts view shows CSI Dividend 000922 close vs reconstructed temperature (dual axes, 0–100 ℃ with 20/80 thresholds), forward price return aligned to the buy date (**3M / 6M / 12M**, default **6M**), and 300ETF QVIX in its own pane. Three-factor weights (valuation / crowding / sentiment) are sliders with **默认 40/30/30** and **推荐 60/20/20** presets; the score is recomputed in the browser by `frontend/src/lib/dividend-signal.ts`, an exact port of the Node engine. The page also embeds the IC/NW-t validation table and the caveats.
 - **Stock / A股日线** (`#/Stock/cn_equity_daily`): on-demand A-share daily OHLCV via `/api/equity/*`, with the same line/K-line, 1Y/3Y/5Y and up-to-three-subchart controls as the FICC price panel. The chart header's **加入收藏** button stores a daily-bar snapshot (`price` / volume / amount / date) into the default watchlist group. A bottom-right circular button expands into a z-index-top floating watchlist: create/rename/delete groups and move or remove rows inside the panel only; table columns are 名称·代码 / 最新收盘 / 成交量(手) / 成交额 / 日期 / 操作 — deliberately no real-time change, change % or YTD. Empty groups show **请新增数据**. State is persisted in `localStorage` under `ficc-watchlist-v1` (`src/store/watchlist.ts`).
@@ -296,6 +316,7 @@ output/
     hk_m2.json                 # monthly payload for the HSI-HKD脉冲 page
     vv_momentum.xlsx           # VV momentum, sheets All / signals / baseline / legend
     vv_momentum.json           # VV momentum payload for a future frontend page
+    xhs_heat.json              # Xiaohongshu keyword-heat series (one series per keyword)
   Crypto/
     btc_positioning.xlsx    # BTC CME weekly: All, btc, btcmicro, exchange, legend
     btc_positioning.json    # browser-ready payload + weekly exchange snapshots
@@ -303,7 +324,7 @@ output/
 
 - Rows are grouped by asset and sorted by date **descending** (latest first).
 - Plain numeric columns are converted from CFTC's text representation to real numbers so Excel can sort and calculate; values themselves are unchanged.
-- Each `.json` file is a static `CategoryPayload` containing `category`, `updatedAt`, `columns`, `assets`, and `rows`. A React chart view can fetch it directly with no API layer.
+- Each `.json` file is a static `CategoryPayload` containing `category`, `updatedAt`, `sourceReport`, `columns`, `assets`, and `rows`. `sourceReport` identifies the CFTC report family behind the payload so paths are never silently compared across taxonomies. A React chart view can fetch it directly with no API layer.
 
 ## Companion Skill
 
@@ -321,6 +342,7 @@ A project-level WorkBuddy Skill lives in `.workbuddy/skills/macro-data-analyzer/
 - **A股日线 + 自选股票池**: `src/equity-daily.ts` resolves A-share codes and fetches multi-provider daily OHLCV (volume normalised to 手, default 前复权) with a 10-minute local cache; `npm run equity` is the CLI and `frontend/scripts/equity-server.mjs` exposes it to the chart. `#/Stock/cn_equity_daily` adds a **加入收藏** button and a collapsible `z-[100]` watchlist persisted in `localStorage` (`ficc-watchlist-v1`), with groups managed only inside the panel and no real-time change/涨跌幅/YTD columns.
 - **Frontend sync**: `sync-data.mjs` now also copies `output/Stock/hk_m2.json` into `frontend/public/data/hk_m2.json` alongside `dividend.json`, so both Stock pages read static payloads.
 - **Hot-search attention (weekly)**: `src/hot-search.ts` + `src/hot-search-store.ts` capture the three public hot-search boards (Weibo / Douyin / Xiaohongshu) from the MIT-licensed `solarhell/hot-search-crawler` JSON on GitHub Pages. One snapshot per ISO week under `data/raw/hot-search/<yyyy-Www>.json` (re-running replaces that week); `src/hot-search-concepts.ts` holds the editable investor-concept dictionary (黄金/白银/英伟达/AI/芯片/机器人/加密/稀土/新能源车/原油/房地产/创新药). Rank-weighted concept scores, platform counts, match details and a 0–100 `feverIndex` are exported to `output/Stock/hot_search.json` and rendered at `#/Stock/hot_search`. A failed platform is stored as `ok:false` (Xiaohongshu often rate-limits); network failure falls back to stored snapshots. Observation only — it measures attention crowding, not a trade signal. Run `npm run hot-search`; offline rebuild with `npm run hot-search:export`.
+- **Xiaohongshu keyword heat (weekly, key-gated)**: `src/xhs-heat-fetch.ts` + `src/xhs-heat-store.ts` + `xhs-heat.ts` fetch two DataXAPI calls per keyword (fixed-sort first-page note cards + 30-day PGY related-content counts) and write `output/Stock/xhs_heat.json` with one index series per keyword. The original 中科网联 formula is unchanged; the fixed sample and 30-day window prevent the three known biases. Key from `DATAXAPI_API_KEY`; without it the CLI only rebuilds from snapshots. `verify_xhs_heat.js` checks provenance, snapshot honesty, index identity and constant window/sort. Not in `npm run all` or Saturday automation until a key is configured.
 - **Automation**: Saturday 09:00 refresh runs CFTC → prices → dividend → HSI/HK M2 → hot-search → JSON sync → all validators plus the hot-search payload check.
 - All current work is committed and pushed to `origin/main`; local and remote are in sync.
 
@@ -334,7 +356,7 @@ The dividend heat page is a reconstructed signal under `Stock`. The CN A-share d
 
 When the US source is chosen, decide and record:
 
-1. Whether US equities use CFTC positioning at all (individual equities do not appear in Legacy COT; index futures do, under different contract names) or stay **price-only**, matching the CN collector and the weekly OHLC pipeline.
+1. Whether US equities use CFTC positioning at all (individual equities do not appear in TFF; index futures do, under different contract names) or stay **price-only**, matching the CN collector and the weekly OHLC pipeline.
 2. The exact US symbol mapping, plus the provider and endpoint that actually works from this environment. CN daily bars come from a single Eastmoney K-line endpoint keyed by a locally derived secid (`src/equity-daily.ts`).
 3. How US maps into the existing category model — either `Stock` with a `market` key (`CN` / `US`), or a separate category. Keep all paths, folder names and sheet names ASCII.
 4. Whether US reuses `src/equity-daily.ts` with a market dimension, or gets its own collector. Prefer reuse if the row shape stays `date / open / high / low / close / volume / amount`.

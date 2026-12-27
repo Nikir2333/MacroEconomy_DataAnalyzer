@@ -24,6 +24,24 @@ const FILE_NAMES = {
   Crypto: 'crypto',
 };
 
+// Per-category CFTC futures-only report contract.
+const SCHEMAS = {
+  Commodity: {
+    columns: 193, // 191 Disaggregated + asset + date
+    sourceReport: 'CFTC Disaggregated COT (futures only)',
+    oi: 'Open_Interest_All',
+    keys: ['Prod_Merc_Positions_Long_All', 'Swap_Positions_Long_All',
+      'Swap__Positions_Short_All', 'M_Money_Positions_Long_All', 'Other_Rept_Positions_Long_All'],
+  },
+  Forex: {
+    columns: 89, // 87 TFF + asset + date
+    sourceReport: 'CFTC Traders in Financial Futures (TFF, futures only)',
+    oi: 'Open_Interest_All',
+    keys: ['Dealer_Positions_Long_All', 'Asset_Mgr_Positions_Long_All',
+      'Lev_Money_Positions_Long_All', 'Other_Rept_Positions_Long_All'],
+  },
+};
+
 const failures = [];
 
 function check(condition, message) {
@@ -69,6 +87,7 @@ async function verifyCategory(category) {
     check(sheetNames.includes(asset), `workbook contains sheet ${asset}`);
   }
 
+  const schema = SCHEMAS[category];
   let totalRows = 0;
   for (const asset of assets) {
     const ws = wb.getWorksheet(asset);
@@ -86,18 +105,23 @@ async function verifyCategory(category) {
     for (let c = 1; c <= ws.columnCount; c += 1) {
       header.push(String(ws.getRow(1).getCell(c).value || ''));
     }
-    const oiIndex = header.indexOf('Open Interest (All)') + 1;
+    const oiIndex = header.indexOf(schema.oi) + 1;
+    check(oiIndex > 0, `${asset} has ${schema.oi}`);
     const oiCell = ws.getRow(2).getCell(oiIndex).value;
     check(typeof oiCell === 'number', `${asset} open interest stored as number`);
+    for (const key of schema.keys) {
+      check(header.includes(key), `${asset} has ${key}`);
+    }
   }
 
   const all = wb.getWorksheet('All');
   check(Boolean(all), 'All worksheet readable');
   if (all) check(all.rowCount - 1 === totalRows, 'All sheet row count equals sum of asset sheets');
-  check(wb.getWorksheet('All').columnCount === 131, 'workbook has 131 columns');
+  check(all.columnCount === schema.columns, `workbook has ${schema.columns} columns`);
 
   const payload = JSON.parse(fs.readFileSync(json, 'utf8'));
   check(payload.category === category, 'JSON category matches folder');
+  check(payload.sourceReport === schema.sourceReport, 'JSON sourceReport matches report family');
   check(payload.rows.length === totalRows, 'JSON row count matches workbook');
   check(
     payload.assets.slice().sort().join(',') === assets.slice().sort().join(','),
@@ -105,7 +129,7 @@ async function verifyCategory(category) {
   );
   const sample = payload.rows[0];
   check(
-    sample && typeof sample.values['Open Interest (All)'] === 'number',
+    sample && typeof sample.values[schema.oi] === 'number',
     'JSON open interest stored as number',
   );
 }

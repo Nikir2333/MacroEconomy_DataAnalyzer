@@ -2,7 +2,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { AssetMeta, Category, ExchangeSource, PriceAssetMeta } from './src/types';
+import { AssetMeta, Category, ExchangeSource, PriceAssetMeta, XhsKeywordMeta } from './src/types';
 
 // Resolve the project root from either the TypeScript source or the compiled
 // dist/ directory, so paths stay identical in development and production.
@@ -27,22 +27,39 @@ const WINDOW_DAYS = WINDOW_YEARS * 365 + 30;
 
 const CFTC_BASE = 'https://www.cftc.gov/files/dea/history/';
 
-// Legacy COT report: the only report family with Commercial / Noncommercial
-// classification. One archive per year; the current-year file grows weekly.
-// Cover WINDOW_YEARS past years plus the current year so the cutoff never
-// starves the earliest year of data.
-const LEGACY_FILES: string[] = (() => {
+// Annual futures-only archives, one per year; the current-year file grows
+// weekly. Cover WINDOW_YEARS past years plus the current year so the cutoff
+// never starves the earliest year of data.
+//
+// CFTC publishes two disjoint disaggregated report families:
+//   - Disaggregated COT: physical commodities -> Producer/Merchant, Swap
+//     Dealers, Managed Money, Other Reportables. Exact partition of Legacy
+//     Commercial / Non-commercial.
+//   - Traders in Financial Futures (TFF): currencies, rates, equity indexes
+//     and crypto -> Dealer/Intermediary, Asset Manager/Institutional,
+//     Leveraged Funds, Other Reportables. Reclassification by firm type, not
+//     an exact sum of the Legacy buckets.
+const reportArchives = (prefix: string, suffix: string): string[] => {
   const thisYear = new Date().getUTCFullYear();
   const files: string[] = [];
   for (let offset = WINDOW_YEARS; offset >= 0; offset -= 1) {
-    files.push(`deacot${thisYear - offset}.zip`);
+    files.push(`${prefix}${thisYear - offset}${suffix}`);
   }
   return files;
-})();
+};
+const DISAGG_FILES = reportArchives('fut_disagg_txt_', '.zip');
+const TFF_FILES = reportArchives('fut_fin_txt_', '.zip');
 
-// Column names inside the legacy annual .txt file.
+// Legacy COT archive / headers retained for reference and bridge validation
+// only. The active pipelines read Disaggregated and TFF instead: Legacy puts
+// Swap Dealers inside "Commercial", which misrepresents physical hedging.
+const LEGACY_FILES = reportArchives('deacot', '.zip');
 const DATE_COL = 'As of Date in Form YYYY-MM-DD';
 const NAME_COL = 'Market and Exchange Names';
+
+// Both active report families use underscore headers.
+const CFTC_REPORT_DATE_COL = 'Report_Date_as_YYYY-MM-DD';
+const CFTC_REPORT_NAME_COL = 'Market_and_Exchange_Names';
 
 // Output folders are created in this order, even when a category has no data yet.
 const CATEGORIES: Category[] = ['Commodity', 'Forex', 'Stock', 'Crypto'];
@@ -153,6 +170,7 @@ const CONTRACT_ALIASES: Record<string, string> = {
 // Combine current names and historical aliases into one lookup table.
 const NAME_TO_ASSET: Record<string, string> = { ...CONTRACTS, ...CONTRACT_ALIASES };
 
+
 // Asset key -> metadata, used by the exporter to group rows into workbooks.
 const ASSET_META: Record<string, AssetMeta> = Object.fromEntries(
   ASSETS.map((asset) => [asset.key, asset]),
@@ -254,6 +272,26 @@ const BTC_CONTRACTS: AssetMeta[] = [
 const BTC_CONTRACT_NAMES: Record<string, string> = Object.fromEntries(
   BTC_CONTRACTS.map((asset) => [asset.contractName, asset.key]),
 );
+
+// Report-family-specific contract lookup. Disaggregated covers physical
+// commodities only; TFF covers financial contracts only. Keeping them separate
+// makes an accidental cross-family contract match impossible.
+const DISAGG_NAME_TO_ASSET: Record<string, string> = {
+  ...Object.fromEntries(
+    ASSETS.filter((asset) => asset.category === 'Commodity')
+      .map((asset) => [asset.contractName, asset.key]),
+  ),
+  'COPPER-GRADE #1 - COMMODITY EXCHANGE INC.': 'copper',
+};
+const TFF_NAME_TO_ASSET: Record<string, string> = {
+  ...Object.fromEntries(
+    ASSETS.filter((asset) => asset.category === 'Forex')
+      .map((asset) => [asset.contractName, asset.key]),
+  ),
+  'BRITISH POUND STERLING - CHICAGO MERCANTILE EXCHANGE': 'gbpusd',
+  'NEW ZEALAND DOLLAR - CHICAGO MERCANTILE EXCHANGE': 'nzdusd',
+  'U.S. DOLLAR INDEX - ICE FUTURES U.S.': 'usd',
+};
 const BTC_ASSET_META: Record<string, AssetMeta> = Object.fromEntries(
   BTC_CONTRACTS.map((asset) => [asset.key, asset]),
 );
@@ -314,6 +352,33 @@ const BTC_EXCHANGE_SOURCES: ExchangeSource[] = [
   },
 ];
 
+// Xiaohongshu keyword-heat observation (Stock). DataXAPI is the per-call data
+// source: `xiaohongshu.notes.search` supplies one fixed-sort first page of note
+// cards (likes / saves / comments on each card), and
+// `xiaohongshu.pgy.keywords.history` supplies a real platform-side daily
+// related-content count so the 发文 term of the 中科网联 formula is never the
+// fixed page-one note count. Two calls per keyword, no pagination. The key is
+// read only from DATAXAPI_API_KEY and is never stored in the repo.
+const XHS_KEYWORDS: XhsKeywordMeta[] = [
+  { label: '黄金', query: '黄金' },
+  { label: '白银', query: '白银' },
+  { label: 'BTC', query: '比特币' },
+  { label: '半导体', query: '半导体' },
+  { label: '英伟达', query: '英伟达' },
+];
+const XHS_API_BASE = 'https://api.dataxapi.com/v1';
+const XHS_SEARCH_ENDPOINT = `${XHS_API_BASE}/xiaohongshu/notes/search`;
+const XHS_KEYWORD_HISTORY_ENDPOINT = `${XHS_API_BASE}/xiaohongshu/pgy/keywords/history`;
+// `latest` keeps the sample fresh so cumulative interaction counts are
+// comparable week to week; `full` view is required for ext.is_sponsored.
+const XHS_SORT = 'latest';
+const XHS_VIEW = 'full';
+const XHS_WINDOW_DAYS = 30;
+const XHS_PAGE_LIMIT = 20;
+const XHS_RAW_DIR = path.join(DATA_DIR, 'raw', 'xhs-heat');
+const XHS_STOCK_OUTPUT_DIR = path.join(OUTPUT_DIR, 'Stock');
+const XHS_JSON_FILE = path.join(XHS_STOCK_OUTPUT_DIR, 'xhs_heat.json');
+
 // CSIndex serves the official valuation sheet as a legacy .xls (recent ~20
 // trading days only). dividend_yield2 is the correct field for dividend-weighted indices.
 const CSINDEX_INDICATOR_URL =
@@ -333,6 +398,12 @@ export {
   OUTPUT_DIR,
   WINDOW_DAYS,
   CFTC_BASE,
+  DISAGG_FILES,
+  TFF_FILES,
+  CFTC_REPORT_DATE_COL,
+  CFTC_REPORT_NAME_COL,
+  DISAGG_NAME_TO_ASSET,
+  TFF_NAME_TO_ASSET,
   LEGACY_FILES,
   DATE_COL,
   NAME_COL,
@@ -393,6 +464,17 @@ export {
   BTC_ADDRESS_TREND_YEARS,
   BITVIEW_API_URL,
   BTC_MEDIAN_BANDS_CACHE,
+  XHS_KEYWORDS,
+  XHS_API_BASE,
+  XHS_SEARCH_ENDPOINT,
+  XHS_KEYWORD_HISTORY_ENDPOINT,
+  XHS_SORT,
+  XHS_VIEW,
+  XHS_WINDOW_DAYS,
+  XHS_PAGE_LIMIT,
+  XHS_RAW_DIR,
+  XHS_STOCK_OUTPUT_DIR,
+  XHS_JSON_FILE,
   CSINDEX_INDICATOR_URL,
   CHINABOND_HISTORY_URL,
   QVIX_CSV_URL,

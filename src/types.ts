@@ -27,9 +27,10 @@ export interface PositionRecord {
   data: Record<string, string>;
 }
 
-/** Result of parsing the annual archives. */
+/** Result of parsing the Disaggregated and TFF annual archives. */
 export interface ParseResult {
-  header: string[];
+  /** Source headers per category: Disaggregated for Commodity, TFF for Forex. */
+  headers: Partial<Record<Category, string[]>>;
   records: PositionRecord[];
   cutoff: string;
   scanned: number;
@@ -37,7 +38,7 @@ export interface ParseResult {
 
 /** Persistent on-disk store, keyed by `${asset}|${date}`. */
 export interface PositionStore {
-  header: string[] | null;
+  headers: Partial<Record<Category, string[]>>;
   records: Record<string, Record<string, string>>;
 }
 
@@ -160,20 +161,28 @@ export interface ExchangeSource {
 }
 
 /**
- * One weekly BTC report row. Raw CFTC fields are kept verbatim beside a small
- * set of derived concentration / long-short ratios and optional exchange
- * snapshot columns. `date` is the CFTC Tuesday report date.
+ * One weekly BTC report row from CFTC TFF (Traders in Financial Futures).
+ * Raw CFTC fields are kept verbatim beside a small set of derived
+ * concentration / long-short ratios and optional exchange snapshot columns.
+ * `date` is the CFTC report date.
  */
 export interface BtcPositionRow {
   asset: string;
   date: string;
   oi: number | null;
   oiChange: number | null;
-  ncLong: number | null;
-  ncShort: number | null;
-  ncSpreading: number | null;
-  comLong: number | null;
-  comShort: number | null;
+  dealerLong: number | null;
+  dealerShort: number | null;
+  dealerSpreading: number | null;
+  assetMgrLong: number | null;
+  assetMgrShort: number | null;
+  assetMgrSpreading: number | null;
+  levMoneyLong: number | null;
+  levMoneyShort: number | null;
+  levMoneySpreading: number | null;
+  otherReptLong: number | null;
+  otherReptShort: number | null;
+  otherReptSpreading: number | null;
   reportableLong: number | null;
   reportableShort: number | null;
   nonreportableLong: number | null;
@@ -189,11 +198,13 @@ export interface BtcPositionRow {
   concNet8Long: number | null;
   concNet8Short: number | null;
   /** Derived: long / short ratio and net-long as % of open interest. */
-  ncLongShortRatio: number | null;
-  comLongShortRatio: number | null;
+  dealerLongShortRatio: number | null;
+  assetMgrLongShortRatio: number | null;
+  levMoneyLongShortRatio: number | null;
   reportableLongShortRatio: number | null;
-  ncNetPctOi: number | null;
-  comNetPctOi: number | null;
+  dealerNetPctOi: number | null;
+  assetMgrNetPctOi: number | null;
+  levMoneyNetPctOi: number | null;
   reportableNetPctOi: number | null;
   /** Exchange auxiliary snapshot, captured near the report date. */
   exchangeCapturedAt: string | null;
@@ -211,15 +222,22 @@ export interface BtcStore {
   rows: Record<string, BtcCftcRaw>;
 }
 
-/** Raw CFTC subset stored before derivation (no exchange data in the store). */
+/** Raw TFF subset stored before derivation (no exchange data in the store). */
 export interface BtcCftcRaw {
   oi: number | null;
   oiChange: number | null;
-  ncLong: number | null;
-  ncShort: number | null;
-  ncSpreading: number | null;
-  comLong: number | null;
-  comShort: number | null;
+  dealerLong: number | null;
+  dealerShort: number | null;
+  dealerSpreading: number | null;
+  assetMgrLong: number | null;
+  assetMgrShort: number | null;
+  assetMgrSpreading: number | null;
+  levMoneyLong: number | null;
+  levMoneyShort: number | null;
+  levMoneySpreading: number | null;
+  otherReptLong: number | null;
+  otherReptShort: number | null;
+  otherReptSpreading: number | null;
   reportableLong: number | null;
   reportableShort: number | null;
   nonreportableLong: number | null;
@@ -313,10 +331,125 @@ export interface BtcAddressTrendPoint {
   addressChangePct: number | null;
 }
 
+/** One tracked Xiaohongshu keyword for the attention-heat observation. */
+export interface XhsKeywordMeta {
+  /** Human label, e.g. "黄金". */
+  label: string;
+  /** Exact search query sent to DataXAPI, e.g. "黄金". */
+  query: string;
+}
+
+/** One note card copied verbatim from DataXAPI xiaohongshu.notes.search. */
+export interface XhsNote {
+  id: string;
+  title: string;
+  url: string;
+  /** ISO timestamp from published_at. */
+  publishedAt: string;
+  /** metrics.likes */
+  likes: number;
+  /** metrics.favorites (DataXAPI's name for saves/collects). */
+  saves: number;
+  /** metrics.comments */
+  comments: number;
+  /** ext.is_sponsored (only present in the `full` view). */
+  isPromoted: boolean;
+}
+
+/** One daily point from DataXAPI xiaohongshu.pgy.keywords.history. */
+export interface XhsPublishPoint {
+  /** China-time calendar day, yyyy-mm-dd (from points[].date UTC midnight). */
+  date: string;
+  /** Platform daily related-content count — NOT deduped new publishes. */
+  notes: number;
+  searchIndex: number;
+  impressions: number;
+  views: number;
+  engagements: number;
+}
+
+/** Per-keyword raw capture for one ISO week, before any cleaning. */
+export interface XhsKeywordSnapshot {
+  label: string;
+  query: string;
+  /** True only when both DataXAPI calls returned usable data. */
+  ok: boolean;
+  /** First-page note cards verbatim (before dedupe / window filter). */
+  notes: XhsNote[];
+  /** Daily keyword publish/search history from PGY; empty when unavailable. */
+  publish: {
+    ok: boolean;
+    points: XhsPublishPoint[];
+  };
+  /** USD actually charged for each call (0 for failed calls). */
+  billing: { notes: number; publish: number };
+  /** Error text when a call failed; never fabricate data. */
+  error?: string;
+}
+
+/** One weekly capture across all tracked keywords. */
+export interface XhsSnapshot {
+  week: string;
+  capturedAt: string;
+  source: string;
+  /** Fixed sort used for the first-page note sample. */
+  sort: string;
+  /** Fixed publish window (days) for both the note sample and publish total. */
+  windowDays: number;
+  keywords: XhsKeywordSnapshot[];
+}
+
+/** One derived weekly point for one keyword. */
+export interface XhsPoint {
+  week: string;
+  /** Beijing calendar date of capture, yyyy-mm-dd. */
+  date: string;
+  /** round(X² × 10) from the 中科网联 formula. */
+  index: number;
+  /** Sum of daily related-content counts over the window (发文). */
+  publishCount: number;
+  likes: number;
+  saves: number;
+  comments: number;
+  /** Notes kept after dedupe / promoted removal / window filter. */
+  sampleSize: number;
+  /** Days of publish history actually inside the window (audit: detects lag). */
+  publishDays: number;
+  lnPublish: number;
+  lnLikes: number;
+  lnSaves: number;
+  lnComments: number;
+  publishWindow: { from: string; to: string };
+}
+
+/** One keyword's self-contained index series — never a cross-keyword ranking. */
+export interface XhsSeries {
+  label: string;
+  query: string;
+  ok: boolean;
+  /** Date-ascending; one point per ISO week. */
+  points: XhsPoint[];
+}
+
+/** Browser payload written to output/Stock/xhs_heat.json. */
+export interface XhsPayload {
+  title: string;
+  updatedAt: string;
+  source: string;
+  sourceUrl: string;
+  note: string;
+  windowDays: number;
+  sort: string;
+  formula: string;
+  keywords: XhsSeries[];
+}
+
 /** Frontend-friendly payload written as JSON beside every Excel workbook. */
 export interface CategoryPayload {
   category: Category;
   updatedAt: string;
+  /** CFTC report family behind this payload, e.g. "Disaggregated COT" or "TFF". */
+  sourceReport?: string;
   columns: string[];
   assets: string[];
   rows: Array<{

@@ -3,7 +3,7 @@
 ---
 
 name: macro-data-analyzer
-description: This skill should be used when updating weekly CFTC positioning, weekly OHLC, dividend thermometer inputs, the monthly HSI / Hong Kong M2 pulse, on-demand A-share daily bars, the Value–Volume momentum engine, the weekly hot-search attention snapshots, or the floating watchlist in the MacroEconomy DataAnalyzer repository; adding assets or categories; validating generated Excel/JSON outputs; wiring them into the React chart frontend; or pushing changes to GitHub. It provides the data contracts, update workflows, CFTC Move / dividend heat / HSI-HKD pulse / hot-search fever conventions, and known pitfalls (CFTC 403s, provider history caps, local proxy 502s, credential hygiene).
+description: This skill should be used when updating weekly CFTC positioning, weekly OHLC, dividend thermometer inputs, the monthly HSI / Hong Kong M2 pulse, on-demand A-share daily bars, the Value–Volume momentum engine, the weekly hot-search attention snapshots, the weekly BTC positioning / on-chain distribution observations, the weekly Xiaohongshu keyword-heat index via DataXAPI, or the floating watchlist in the MacroEconomy DataAnalyzer repository; adding assets or categories; validating generated Excel/JSON outputs; wiring them into the React chart frontend; or pushing changes to GitHub. It provides the data contracts, update workflows, CFTC Move / dividend heat / HSI-HKD pulse / hot-search fever / Xiaohongshu heat-index conventions, and known pitfalls (CFTC 403s, provider history caps, local proxy 502s, credential hygiene).
 agent_created: true
 
 ---
@@ -12,7 +12,7 @@ agent_created: true
 
 ## Overview
 
-Maintain several independent collectors in the `MacroEconomy_DataAnalyzer` repository, all TypeScript on Node.js. The CFTC collector downloads official Legacy COT annual ZIPs; the price collector retrieves weekly OHLC bars; the dividend, HSI/HK M2 and VV pipelines are Stock-specific. Most write an Excel workbook plus a static JSON payload under `output/`; A-share daily bars are the exception — they are fetched on demand into a gitignored cache and served to the frontend by a local dev shim.
+Maintain several independent collectors in the `MacroEconomy_DataAnalyzer` repository, all TypeScript on Node.js. The CFTC collector downloads official **Disaggregated COT** annual ZIPs (`fut_disagg_txt<year>.zip`) for physical commodities and **TFF** annual ZIPs (`fut_fin_txt<year>.zip`) for FX and CME Bitcoin; Legacy COT (`deacot<year>.zip`) is kept only as a reference/bridge archive because it mixes Swap Dealers into "Commercial". The price collector retrieves weekly OHLC bars; the dividend, HSI/HK M2 and VV pipelines are Stock-specific. Most write an Excel workbook plus a static JSON payload under `output/`; A-share daily bars are the exception — they are fetched on demand into a gitignored cache and served to the frontend by a local dev shim.
 
 **Current state:** Commodity (gold, silver, copper, wti) and Forex (usd, eurusd, gbpusd, usdjpy, audusd, nzdusd, usdcad) are complete end to end. Stock contains the **中国红利热度 / CDHI** daily reconstructed-signal page, the monthly **HSI-HKD脉冲** dataset (`#/Stock/hsi_hkd_pulse`), the on-demand **A股日线** page with a floating watchlist (`#/Stock/cn_equity_daily`), and a weekly **热搜关注度** page (`#/Stock/hot_search`) scoring investor concepts across public hot-search boards. A **Value–Volume momentum** chart is rendered below the A股日线 daily price panel by reusing the same `src/vv-momentum.ts` engine (`npm run vv`, `npm run vv:demo` also export it to Excel/JSON); real 同花顺筹码分布 is still the stage-2 hand-off — a dormant, unreferenced hook scaffold lives at `frontend/src/store/useChipDistribution.ts` for when higher-precision data arrives. Only the US equity pipeline is pending; `Crypto` is untouched.
 
@@ -24,6 +24,7 @@ Maintain several independent collectors in the `MacroEconomy_DataAnalyzer` repos
 - Run the Value–Volume momentum engine on a real A-share or in deterministic `--demo` mode.
 - Fetch an A-share daily series, debug a symbol lookup, or diagnose provider fallbacks/cache staleness.
 - Maintain the A股日线 chart's 加入收藏 button or the floating watchlist's groups/rows.
+- Update the weekly Xiaohongshu keyword-heat index (黄金 / 白银 / BTC / 半导体 / 英伟达 etc.) via DataXAPI, or rebuild it offline from snapshots — read the methodology and source contract before touching the collector.
 - Add a new contract, a new category folder, or a new output field.
 - Verify that generated workbooks and JSON payloads are complete and correctly ordered.
 - Build a React chart view on top of static payloads, or use the local `/api/equity/*` dev shim.
@@ -112,7 +113,7 @@ The engine computes `valuePct`, `vvUnit` (old口径), `pushEff = valuePct * 1000
 
 ### 2f-b. Capture weekly hot-search attention
 
-A weekly, observation-only collector — not a trading signal. It is part of the Saturday refresh but can be run on its own.
+A weekly, observation-only collector — not a trading signal. It is part of the Saturday refresh but can be run on its own. **Do not confuse this with the Xiaohongshu keyword-heat index in §2g** — this collector only reads the public boards' rank/title/hot envelope and scores a concept dictionary; it does not fetch per-note likes/saves/comments.
 
 ```bash
 npm run hot-search           # fetch this week's boards + rebuild payload
@@ -123,7 +124,7 @@ The source is the MIT-licensed `solarhell/hot-search-crawler` JSON on GitHub Pag
 
 ### 2f-a. Capture weekly BTC positioning (Crypto)
 
-A weekly observation of CME Bitcoin futures concentration and long/short positioning. Descriptive only — no signal, no backtest. CFTC Legacy COT is the official core; exchange endpoints are auxiliary and best-effort.
+A weekly observation of CME Bitcoin futures concentration and long/short positioning. Descriptive only — no signal, no backtest. CFTC **TFF** (Traders in Financial Futures) is the official core; exchange endpoints are auxiliary and best-effort.
 
 ```bash
 npm run btc                   # cached archives + fresh exchange snapshot attempt
@@ -132,7 +133,7 @@ npm run btc:export            # rebuild from local store, no network
 node .workbuddy/skills/macro-data-analyzer/scripts/verify_btc_positioning.js
 ```
 
-Two CME contracts (`BITCOIN - CHICAGO MERCANTILE EXCHANGE`, `MICRO BITCOIN - CHICAGO MERCANTILE EXCHANGE`) are parsed from the same six archives the main pipeline uses; they are not in the main `ASSETS` list, so Commodity/Forex workbooks stay untouched. Store is `data/btc-positioning-store.json` keyed by `asset|date` with raw values; ratios and net % of OI are derived at export. Exchange snapshots (one per ISO week under `data/raw/btc-positioning/`) cover Gate.io `BTC_USDT` (snake_case `long_users` / `short_users` / `position_size` / `funding_rate`), Binance top-trader position ratio and OKX long/short ratio. Each source is attempted independently with a 6-second cap; a blocked source is stored `ok:false` with null values, never guessed. Most crypto exchange APIs are blocked by the local proxy — Gate.io is intermittently reachable; treat an all-unavailable week as normal. Output: `output/Crypto/btc_positioning.xlsx` (`All` / `btc` / `btcmicro` / `exchange` / `legend`) and `output/Crypto/btc_positioning.json`. The frontend `#/Crypto/btc` page reuses `AssetPage` + `PositioningChart` (single `btc` asset) plus two analytics sub-charts (long/short ratios, top-4/8 concentration).
+Two CME contracts (`BITCOIN - CHICAGO MERCANTILE EXCHANGE`, `MICRO BITCOIN - CHICAGO MERCANTILE EXCHANGE`) are parsed from the same six TFF archives the main pipeline uses; they are not in the main `ASSETS` list, so Commodity/Forex workbooks stay untouched. Trader categories are `dealer*` / `assetMgr*` / `levMoney*` / `otherRept*`; derived ratios are `dealerLongShortRatio` / `assetMgrLongShortRatio` / `levMoneyLongShortRatio` / `reportableLongShortRatio` and the matching `*NetPctOi` fields. Store is `data/btc-positioning-store.json` keyed by `asset|date` with raw values; ratios and net % of OI are derived at export. Exchange snapshots (one per ISO week under `data/raw/btc-positioning/`) cover Gate.io `BTC_USDT` (snake_case `long_users` / `short_users` / `position_size` / `funding_rate`), Binance top-trader position ratio and OKX long/short ratio. Each source is attempted independently with a 6-second cap; a blocked source is stored `ok:false` with null values, never guessed. Most crypto exchange APIs are blocked by the local proxy — Gate.io is intermittently reachable; treat an all-unavailable week as normal. Output: `output/Crypto/btc_positioning.xlsx` (`All` / `btc` / `btcmicro` / `exchange` / `legend`) and `output/Crypto/btc_positioning.json`. The frontend `#/Crypto/btc` page reuses `AssetPage` + `PositioningChart` (single `btc` asset) plus two analytics sub-charts (long/short ratios, top-4/8 concentration).
 
 ### 2f-b. Capture weekly BTC on-chain address distribution (Crypto)
 
@@ -150,6 +151,31 @@ One snapshot per ISO week under `data/raw/btc-distribution/<yyyy-Www>.json`; a f
 A second, real time series answers "convergence vs expansion": the Coin Metrics Community API (free, no key) supplies daily `AdrBalCnt` (funded addresses) + `SplyCur` (circulating supply), resampled to weekly (last observation per ISO week, 5-year window) and cached at `data/raw/btc-address-trend.json`. On fetch failure the cached raw rows are reused. The per-address average was removed: no free source publishes an exact median-holding time series, so Bitview's keyless daily balance-band counts (`data/raw/btc-balance-bands.json`) are used with the standard grouped-median formula `L + (N/2 − C_before)/f × (U − L)` (uniform within band). Always label `medianBtc` as an **estimate from published bands**, never as a published exact median; no cross-time fitting. The frontend "地址数演变" chart plots funded addresses and `medianBtc`, reading: addresses down + median up = 收敛/收筹码; addresses up + median down = 扩张/派筹码. The low-frequency rich-list panel is **not rendered** (its source date is only quarterly) but its data stays in the workbook. No CFTC top-4/top-8 power-law account-count extrapolation is shown anywhere — CFTC only publishes two anchors, so any "accounts to reach X%" would be a guess.
 
 Output: `output/Crypto/btc_distribution.xlsx` (`bands` / `cumulative` / `thresholds` / `history` / `address_trend` / `legend`) and `output/Crypto/btc_distribution.json` (adds `addressTrend`, `addressTrendSource`, `addressTrendCached`); the frontend renders the address-trend panel under the BTC analytics charts (the rich-list panel is intentionally hidden). Always state the source's "as of" date and the caveat that addresses are not people (exchange/ETF custodians concentrate many users). Descriptive observation only, not a trading signal.
+
+### 2g. Xiaohongshu keyword-heat index (weekly, DataXAPI)
+
+A per-keyword attention observation (黄金 / 白银 / BTC / 半导体 / 英伟达 …), distinct from §2f-b hot-search: it measures how much a *specific keyword* is being discussed on Xiaohongshu over time, not which concepts appear across three platforms' boards. Descriptive only — not a trading signal. The collector and validator exist; the API key is read from `DATAXAPI_API_KEY` and is NOT part of `npm run all` or the Saturday automation (a step is added only once a key is configured).
+
+```bash
+npm run xhs-heat           # fetch this week's two DataXAPI calls per keyword + rebuild payload
+npm run xhs-heat:export    # rebuild from stored snapshots only, no network / no key
+node .workbuddy/skills/macro-data-analyzer/scripts/verify_xhs_heat.js
+```
+
+**Data source — DataXAPI, two calls per keyword, no pagination.** `GET https://api.dataxapi.com/v1/xiaohongshu/notes/search` (one fixed-sort first page, $0.02) supplies the note cards' `metrics.likes / favorites / comments` and `ext.is_sponsored` (the `full` view is required for the sponsored flag). `GET https://api.dataxapi.com/v1/xiaohongshu/pgy.keywords.history` ($0.04) supplies a real platform-side daily related-content count (`data.item.points[].notes`, ~3 months, China-time days). At 5 keywords × 2 calls × weekly ≈ $0.30/week. The search endpoint has **no total-result-count field** — its `page` only has `returned` / `has_more` / `next_cursor`; a total must come from the PGY history endpoint, not from page-one note count. Auth is `Authorization: Bearer $DATAXAPI_API_KEY`; every call carries a fresh `Idempotency-Key` plus `X-Max-Price` (0.03 / 0.05). A 402 balance error is final and surfaces the top-up URL; failed calls are not charged. Node `fetch` is tried first, curl is the fallback for the local proxy. Key from env var, gitignored, never committed.
+
+**Chosen formula — 中科网联, unchanged, per keyword on a fixed sample.**
+```
+X     = ln(publishCount+1)×0.4 + ln(likes+1)×0.2 + ln(saves+1)×0.2 + ln(comments+1)×0.2
+index = round(X² × 10)
+```
+`ln` compresses viral outliers; the 0.4/0.2/0.2/0.2 split puts volume above the three interaction types; the square spreads the scale. Use it for **one keyword's own trend over time**, never to rank 黄金 vs 英伟达 by absolute score (their note bases differ by orders of magnitude).
+
+**Three mandatory bias corrections (implemented).** (1) `publishCount` is the sum of the PGY daily `notes` field over a fixed 30-day window — **not** the fixed ~20 page-one cards, which would freeze the 0.4 term. DataXAPI documents this field as "这一天和这个词有关的内容数" and warns it is NOT newly published notes (one note may be counted on several days): the payload note says so, and the index is labelled a fixed-calibre head sample, never 全量. (2) Likes/saves/comments are cumulative — the sample is fixed to `sort=latest` and notes are kept only inside the same 30-day window. (3) The sort is fixed in `config.ts` (`XHS_SORT='latest'`), the capture time is recorded, promoted notes are dropped (`ext.is_sponsored`), cards are de-duplicated by note id, and `sampleSize` is recorded. The window, sort and formula are constant across runs.
+
+**Store and output.** One snapshot per ISO week at `data/raw/xhs-heat/<yyyy-Www>.json`: `{ week, capturedAt, source, sort, windowDays, keywords: XhsKeywordSnapshot[] }`. Each keyword snapshot keeps both sources' raw fields (`notes[]` verbatim with `id/title/url/publishedAt/likes/saves/comments/isPromoted`, `publish.points[]` with `date/searchIndex/notes/impressions/views/engagements`, per-call `billing`, and `ok`). A failed/empty source is stored `ok:false` with zero rows — never invented; a failed fetch keeps the last good snapshots intact and still rebuilds the payload. All derived values are recomputed at build time from the raw snapshot, so the window or formula can be edited without re-fetching. Output `output/Stock/xhs_heat.json` carries one self-contained series per keyword (`points` ascending, no cross-keyword ranking field), each point with `index/publishCount/likes/saves/comments/sampleSize/publishDays/lnPublish/lnLikes/lnSaves/lnComments/publishWindow`. `sync-data.mjs` copies it to `public/data/xhs_heat.json`; a frontend page is optional.
+
+See `references/data_contracts.md` ("Xiaohongshu keyword heat — DataXAPI contract") for exact field shapes.
 
 ### 2f. Fetch A-share daily bars
 
@@ -217,7 +243,7 @@ In the bundled frontend (`frontend/`), JSON payloads are copied into `public/dat
 
 CN is live; US is the remaining milestone. Before writing code, settle and document:
 
-- Whether US equities use CFTC positioning at all. Individual equities do not appear in Legacy COT; index futures do but under different contract names. If there is no positioning source, keep US **price-only**, matching the CN collector.
+- Whether US equities use CFTC positioning at all. Individual equities do not appear in TFF; index futures do but under different contract names. If there is no positioning source, keep US **price-only**, matching the CN collector.
 - The exact US instrument list and symbol mapping, plus an endpoint that actually works from this environment. Validate it before adding to `config.ts`.
 - The category model: one `Stock` category with a `market` key (`CN` / `US`), or two separate categories. Keep all folder/file/sheet names ASCII.
 - Whether US reuses `src/equity-daily.ts` with a market dimension or gets its own collector. Prefer reuse if the row shape stays `date / open / high / low / close / volume / amount`.
@@ -253,13 +279,14 @@ Update `config.ts`, `frontend/src/config.ts`, `references/data_contracts.md`, th
 - **A-share schema drift**: cache reads require `rows[0].turnoverRate`; old amount/amplitude files silently expire and refetch. Do not reintroduce a search API in the request path — a 6-digit code is the only accepted input.
 - **Double-relative liquidity**: `volRatio` is already `volume / median60`. Taking a percentile of that ratio makes the state drift; rank raw `volume` or real `turnoverRate` instead.
 - **Local proxy 502**: in this environment `HTTP_PROXY/HTTPS_PROXY=http://127.0.0.1:10017` intermittently breaks Git (`CONNECT tunnel failed 502`, schannel handshake failure) while `curl` still works. Run git network commands as `env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy git ...`.
-- **Credential hygiene**: never commit `同花顺IFind_skills.txt` or any token file. Keys were redacted in place and `*IFind*skills*.txt`, `.workbuddy/memory/` and `data/raw/equity-daily/` are gitignored. Check `git diff --cached` for `eyJ...` before any push.
+- **Credential hygiene**: never commit `同花顺IFind_skills.txt` or any token file. Keys were redacted in place and `*IFind*skills*.txt`, `.workbuddy/memory/` and `data/raw/equity-daily/` are gitignored. Check `git diff --cached` for `eyJ...` before any push. The planned Xiaohongshu data-API key must likewise be an env var and gitignored.
+- **Xiaohongshu heat must not be fabricated**: §2g is live but key-gated. With no `DATAXAPI_API_KEY`, `npm run xhs-heat` skips the fetch and rebuilds from stored snapshots only; never hand-fill a payload or invent index numbers. `发文` is never the fixed page-one note count (it is the PGY 30-day daily-content sum, itself an approximate related-content measure, not new posts); likes/saves/comments are cumulative and must be window-filtered; the sort order defines the sample. Do not add the collector to `npm run all` or the Saturday automation until a key is configured.
 
 ## Resources
 
 ### references/
 
-- `data_contracts.md` — exact contract names, report timing, field groups, output payload schemas, A-share daily contract, VV momentum payload, hot-search weekly attention contract and watchlist state.
+- `data_contracts.md` — exact contract names, report timing, field groups, output payload schemas, A-share daily contract, VV momentum payload, hot-search weekly attention contract, Xiaohongshu keyword-heat DataXAPI contract and watchlist state.
 
 ### scripts/
 

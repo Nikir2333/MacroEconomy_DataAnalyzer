@@ -27,6 +27,8 @@
     "btc:export": "npm run build && node dist/btc-positioning.js --export-only",
     "btc:distribution": "npm run build && node dist/btc-distribution.js",
     "btc:distribution:export": "npm run build && node dist/btc-distribution.js --export-only",
+    "xhs-heat": "npm run build && node dist/xhs-heat.js",
+    "xhs-heat:export": "npm run build && node dist/xhs-heat.js --export",
     "equity:app": "npm --prefix frontend run dev",
     "all": "npm run update && npm run prices && npm run dividend && npm run hk-m2 && npm run btc && npm run btc:distribution"
   },

@@ -67,6 +67,7 @@ const stockPayloads = [
   { source: 'hk_m2.json', target: 'hk_m2.json' },
   { source: 'hot_search.json', target: 'hot_search.json' },
   { source: 'global_heat.json', target: 'global_heat.json' },
+  { source: 'xhs_heat.json', target: 'xhs_heat.json' },
 ];
 for (const item of stockPayloads) {
   const source = path.join(outputDir, 'Stock', item.source);

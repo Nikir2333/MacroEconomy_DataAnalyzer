@@ -1,5 +1,6 @@
-// Central configuration for sidebar navigation and the seven main-chart series.
-// Column names are the exact CFTC legacy headers preserved by the collector.
+// Central configuration for sidebar navigation and the selectable chart series.
+// Column names are the exact headers of the CFTC Disaggregated (Commodity) and
+// TFF (Forex / Crypto) reports preserved by the collector.
 
 import type { AssetView, Category, ForwardHorizon, MetricDef, RangeKey } from './types';
 
@@ -88,63 +89,173 @@ const num = (values: Record<string, string | number>, key: string): number => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
-const C = {
-  oi: 'Open Interest (All)',
-  ncLong: 'Noncommercial Positions-Long (All)',
-  ncShort: 'Noncommercial Positions-Short (All)',
-  ncSpread: 'Noncommercial Positions-Spreading (All)',
-  cLong: 'Commercial Positions-Long (All)',
-  cShort: 'Commercial Positions-Short (All)',
+// Disaggregated COT (physical commodities) — underscore headers.
+// Note the double underscore in CFTC's Swap__Positions_Short_All.
+const D = {
+  oi: 'Open_Interest_All',
+  pmLong: 'Prod_Merc_Positions_Long_All',
+  pmShort: 'Prod_Merc_Positions_Short_All',
+  swapLong: 'Swap_Positions_Long_All',
+  swapShort: 'Swap__Positions_Short_All',
+  swapSpread: 'Swap__Positions_Spread_All',
+  mmLong: 'M_Money_Positions_Long_All',
+  mmShort: 'M_Money_Positions_Short_All',
+  mmSpread: 'M_Money_Positions_Spread_All',
 };
 
-// The seven selectable series. Three are derived totals: the legacy report has
-// no single "total" column for each trader group, so the parts are summed.
-export const METRICS: MetricDef[] = [
+// Traders in Financial Futures (FX and BTC) — underscore headers.
+const F = {
+  oi: 'Open_Interest_All',
+  dealerLong: 'Dealer_Positions_Long_All',
+  dealerShort: 'Dealer_Positions_Short_All',
+  dealerSpread: 'Dealer_Positions_Spread_All',
+  amLong: 'Asset_Mgr_Positions_Long_All',
+  amShort: 'Asset_Mgr_Positions_Short_All',
+  levLong: 'Lev_Money_Positions_Long_All',
+  levShort: 'Lev_Money_Positions_Short_All',
+  levSpread: 'Lev_Money_Positions_Spread_All',
+};
+
+// Selectable series per report family. Derived totals sum long + short +
+// spreading because CFTC publishes no single "total" column per group.
+const COMMODITY_METRICS: MetricDef[] = [
   {
-    key: 'commercialShort',
-    label: 'Commercial Short',
+    key: 'swapShort',
+    label: 'Swap Dealers Short',
     color: '#ef6c6c',
-    resolve: (v) => num(v, C.cShort),
+    resolve: (v) => num(v, D.swapShort),
   },
   {
-    key: 'commercialLong',
-    label: 'Commercial Long',
+    key: 'swapLong',
+    label: 'Swap Dealers Long',
     color: '#2e9e7b',
-    resolve: (v) => num(v, C.cLong),
+    resolve: (v) => num(v, D.swapLong),
   },
   {
-    key: 'noncommercialLong',
-    label: 'Noncommercial Long',
+    key: 'mmLong',
+    label: 'Managed Money Long',
     color: '#3b82f6',
-    resolve: (v) => num(v, C.ncLong),
+    resolve: (v) => num(v, D.mmLong),
   },
   {
-    key: 'noncommercialShort',
-    label: 'Noncommercial Short',
+    key: 'mmShort',
+    label: 'Managed Money Short',
     color: '#f59e0b',
-    resolve: (v) => num(v, C.ncShort),
+    resolve: (v) => num(v, D.mmShort),
   },
   {
-    key: 'noncommercialTotal',
-    label: 'Noncommercial Total',
+    key: 'prodMercLong',
+    label: 'Producer / Merchant Long',
+    color: '#14b8a6',
+    resolve: (v) => num(v, D.pmLong),
+  },
+  {
+    key: 'prodMercShort',
+    label: 'Producer / Merchant Short',
+    color: '#fb7185',
+    resolve: (v) => num(v, D.pmShort),
+  },
+  {
+    key: 'mmTotal',
+    label: 'Managed Money Total',
     color: '#8b5cf6',
-    resolve: (v) => num(v, C.ncLong) + num(v, C.ncShort) + num(v, C.ncSpread),
+    resolve: (v) => num(v, D.mmLong) + num(v, D.mmShort) + num(v, D.mmSpread),
   },
   {
-    key: 'commercialTotal',
-    label: 'Commercial Total',
+    key: 'swapTotal',
+    label: 'Swap Dealers Total',
     color: '#0ea5e9',
-    resolve: (v) => num(v, C.cLong) + num(v, C.cShort),
+    resolve: (v) => num(v, D.swapLong) + num(v, D.swapShort) + num(v, D.swapSpread),
   },
   {
     key: 'openInterest',
     label: 'Open Interest',
     color: '#334155',
-    resolve: (v) => num(v, C.oi),
+    resolve: (v) => num(v, D.oi),
   },
 ];
 
-export const DEFAULT_METRICS = ['commercialShort', 'commercialLong', 'noncommercialLong', 'noncommercialShort'];
+const FINANCIAL_METRICS: MetricDef[] = [
+  {
+    key: 'dealerShort',
+    label: 'Dealer Short',
+    color: '#ef6c6c',
+    resolve: (v) => num(v, F.dealerShort),
+  },
+  {
+    key: 'dealerLong',
+    label: 'Dealer Long',
+    color: '#2e9e7b',
+    resolve: (v) => num(v, F.dealerLong),
+  },
+  {
+    key: 'levFundLong',
+    label: 'Leveraged Funds Long',
+    color: '#3b82f6',
+    resolve: (v) => num(v, F.levLong),
+  },
+  {
+    key: 'levFundShort',
+    label: 'Leveraged Funds Short',
+    color: '#f59e0b',
+    resolve: (v) => num(v, F.levShort),
+  },
+  {
+    key: 'assetMgrLong',
+    label: 'Asset Manager Long',
+    color: '#14b8a6',
+    resolve: (v) => num(v, F.amLong),
+  },
+  {
+    key: 'assetMgrShort',
+    label: 'Asset Manager Short',
+    color: '#fb7185',
+    resolve: (v) => num(v, F.amShort),
+  },
+  {
+    key: 'levFundTotal',
+    label: 'Leveraged Funds Total',
+    color: '#8b5cf6',
+    resolve: (v) => num(v, F.levLong) + num(v, F.levShort) + num(v, F.levSpread),
+  },
+  {
+    key: 'dealerTotal',
+    label: 'Dealer Total',
+    color: '#0ea5e9',
+    resolve: (v) => num(v, F.dealerLong) + num(v, F.dealerShort) + num(v, F.dealerSpread),
+  },
+  {
+    key: 'openInterest',
+    label: 'Open Interest',
+    color: '#334155',
+    resolve: (v) => num(v, F.oi),
+  },
+];
+
+export const METRICS_BY_CATEGORY: Record<Category, MetricDef[]> = {
+  Commodity: COMMODITY_METRICS,
+  Forex: FINANCIAL_METRICS,
+  Stock: [],
+  Crypto: FINANCIAL_METRICS,
+};
+
+export const DEFAULT_METRICS_BY_CATEGORY: Record<Category, string[]> = {
+  Commodity: ['swapShort', 'swapLong', 'mmLong', 'mmShort'],
+  Forex: ['dealerShort', 'dealerLong', 'levFundLong', 'levFundShort'],
+  Stock: [],
+  Crypto: ['dealerShort', 'dealerLong', 'levFundLong', 'levFundShort'],
+};
+
+export const REPORT_LABELS: Record<Category, string> = {
+  Commodity: 'CFTC Disaggregated COT',
+  Forex: 'CFTC TFF',
+  Stock: '',
+  Crypto: 'CFTC TFF',
+};
+
+// Backwards-compatible aliases for the commodity (Disaggregated) family.
+export const METRICS = COMMODITY_METRICS;
+export const DEFAULT_METRICS = DEFAULT_METRICS_BY_CATEGORY.Commodity;
 
 export const RANGES: Array<{ key: RangeKey; label: string; years: number }> = [
   { key: '1Y', label: '1 Year', years: 1 },

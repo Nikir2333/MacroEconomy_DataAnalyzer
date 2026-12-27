@@ -512,20 +512,20 @@ export default function PriceChart({ payload, positionPayload, asset }: Props) {
               />
               <div className="my-1.5 border-t" />
               <DetailRow
-                label="非商多头 Δ"
-                value={fmtContracts(hover.point.deltas.ncLong)}
+                label={hover.point.labels.specLong}
+                value={fmtContracts(hover.point.deltas.specLong)}
               />
               <DetailRow
-                label="非商空头 Δ"
-                value={fmtContracts(hover.point.deltas.ncShort)}
+                label={hover.point.labels.specShort}
+                value={fmtContracts(hover.point.deltas.specShort)}
               />
               <DetailRow
-                label="商业多头 Δ"
-                value={fmtContracts(hover.point.deltas.cLong)}
+                label={hover.point.labels.hedgeLong}
+                value={fmtContracts(hover.point.deltas.hedgeLong)}
               />
               <DetailRow
-                label="商业空头 Δ"
-                value={fmtContracts(hover.point.deltas.cShort)}
+                label={hover.point.labels.hedgeShort}
+                value={fmtContracts(hover.point.deltas.hedgeShort)}
               />
               <div className="my-1.5 border-t" />
               <DetailRow
@@ -537,12 +537,12 @@ export default function PriceChart({ payload, positionPayload, asset }: Props) {
                 value={fmtContracts(hover.point.deltas.totalShort)}
               />
               <DetailRow
-                label="非商总持仓 Δ"
-                value={fmtContracts(hover.point.deltas.ncTotal)}
+                label={hover.point.labels.specTotal}
+                value={fmtContracts(hover.point.deltas.specTotal)}
               />
               <DetailRow
-                label="商业总持仓 Δ"
-                value={fmtContracts(hover.point.deltas.cTotal)}
+                label={hover.point.labels.hedgeTotal}
+                value={fmtContracts(hover.point.deltas.hedgeTotal)}
               />
               <div className="mt-2 space-y-0.5 text-[10px] leading-tight text-muted-foreground">
                 <div>1. 价格取报告日前一个周五收盘的周线；CFTC 数据取每周二持仓快照。</div>

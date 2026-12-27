@@ -11,7 +11,7 @@ import { CanvasRenderer } from 'echarts/renderers';
 import type { EChartsOption } from 'echarts';
 import { LineChart as LineChartIcon } from 'lucide-react';
 import type { CategoryPayload, RangeKey } from '@/types';
-import { ASSETS, METRICS, RANGES } from '@/config';
+import { ASSETS, METRICS_BY_CATEGORY, RANGES } from '@/config';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -47,6 +47,7 @@ export default function PositioningChart({
   onRangeChange,
 }: Props) {
   const assetLabel = ASSETS.find((item) => item.key === asset)?.label ?? asset;
+  const metrics = METRICS_BY_CATEGORY[payload.category] ?? [];
 
   // Rows are sorted ascending and filtered to the chosen window. The window is
   // anchored on the latest report date in the asset, not the wall clock.
@@ -64,7 +65,7 @@ export default function PositioningChart({
   const visible = cutoff ? rows.filter((row) => row.date >= cutoff) : rows;
 
   const option = useMemo<EChartsOption>(() => {
-    const series = METRICS.filter((metric) => selected.includes(metric.key)).map((metric) => ({
+    const series = metrics.filter((metric) => selected.includes(metric.key)).map((metric) => ({
       name: metric.label,
       type: 'line' as const,
       showSymbol: false,
@@ -107,7 +108,7 @@ export default function PositioningChart({
       dataZoom: [{ type: 'inside', filterMode: 'none' }],
       series,
     };
-  }, [visible, selected]);
+  }, [visible, selected, metrics]);
 
   return (
     <Card className="overflow-hidden">
@@ -119,7 +120,7 @@ export default function PositioningChart({
               CFTC Positioning
             </CardTitle>
             <CardDescription>
-              Weekly legacy COT series · one point per report
+              Weekly disaggregated CFTC series · one point per report
             </CardDescription>
           </div>
           <Badge variant="secondary" className="font-mono text-[10px]">
@@ -163,7 +164,7 @@ export default function PositioningChart({
               Series
             </div>
             <div className="flex flex-wrap gap-2">
-              {METRICS.map((metric) => {
+              {metrics.map((metric) => {
                 const id = `metric-${metric.key}`;
                 const checked = selected.includes(metric.key);
                 return (
