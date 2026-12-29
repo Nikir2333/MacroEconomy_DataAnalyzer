@@ -13,7 +13,15 @@ import {
   loadPricePayload,
   type BtcDistributionPayload,
 } from '@/api/payload';
-import { ASSETS, DEFAULT_METRICS_BY_CATEGORY, REPORT_LABELS } from '@/config';
+import {
+  ASSETS,
+  DEFAULT_LEGACY_METRICS,
+  DEFAULT_METRICS_BY_CATEGORY,
+  LEGACY_METRICS,
+  LEGACY_REPORT_LABEL,
+  METRICS_BY_CATEGORY,
+  REPORT_LABELS,
+} from '@/config';
 import type { CategoryPayload, PricePayload, RangeKey } from '@/types';
 import PositioningChart from '@/components/PositioningChart';
 import PriceChart from '@/components/PriceChart';
@@ -30,6 +38,7 @@ export default function AssetPage() {
   const [error, setError] = useState<string | null>(null);
   const [range, setRange] = useState<RangeKey>('3Y');
   const [selected, setSelected] = useState<string[]>(DEFAULT_METRICS_BY_CATEGORY.Commodity);
+  const [legacySelected, setLegacySelected] = useState<string[]>(DEFAULT_LEGACY_METRICS);
 
   const assetView = ASSETS.find((item) => item.key === asset && item.category === category);
 
@@ -45,6 +54,7 @@ export default function AssetPage() {
     setError(null);
     const typedCategory = category as CategoryPayload['category'];
     setSelected(DEFAULT_METRICS_BY_CATEGORY[typedCategory] ?? []);
+    setLegacySelected(DEFAULT_LEGACY_METRICS);
 
     // Crypto has a dedicated collector payload (btc_positioning.json); every
     // other category uses the standard per-category positioning file.
@@ -86,6 +96,12 @@ export default function AssetPage() {
 
   const toggleMetric = (key: string) => {
     setSelected((current) =>
+      current.includes(key) ? current.filter((item) => item !== key) : [...current, key],
+    );
+  };
+
+  const toggleLegacyMetric = (key: string) => {
+    setLegacySelected((current) =>
       current.includes(key) ? current.filter((item) => item !== key) : [...current, key],
     );
   };
@@ -153,9 +169,24 @@ export default function AssetPage() {
         payload={payload}
         asset={asset!}
         range={range}
+        metrics={METRICS_BY_CATEGORY[category as CategoryPayload['category']] ?? []}
         selected={selected}
         onToggleMetric={toggleMetric}
         onRangeChange={setRange}
+        title="CFTC Positioning"
+        description={`Weekly ${REPORT_LABELS[category as CategoryPayload['category']]} series · one point per report`}
+      />
+
+      <PositioningChart
+        payload={payload}
+        asset={asset!}
+        range={range}
+        metrics={LEGACY_METRICS}
+        selected={legacySelected}
+        onToggleMetric={toggleLegacyMetric}
+        title={`${LEGACY_REPORT_LABEL} (Retained)`}
+        description="Commercial / Noncommercial · separate taxonomy, shown independently from the active report"
+        height={360}
       />
 
       {category === 'Crypto' ? (

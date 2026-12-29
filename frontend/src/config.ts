@@ -1,6 +1,8 @@
 // Central configuration for sidebar navigation and the selectable chart series.
-// Column names are the exact headers of the CFTC Disaggregated (Commodity) and
-// TFF (Forex / Crypto) reports preserved by the collector.
+// Every asset page shows two independent charts: the active report family
+// (Disaggregated COT for Commodity, TFF for Forex / Crypto) and a separate
+// retained Legacy COT chart below it. Both read disjoint column names from the
+// same merged payload, but their series are never mixed on one axis.
 
 import type { AssetView, Category, ForwardHorizon, MetricDef, RangeKey } from './types';
 
@@ -116,13 +118,66 @@ const F = {
   levSpread: 'Lev_Money_Positions_Spread_All',
 };
 
+// Retained Legacy COT series (Commercial / Noncommercial), shown in a dedicated
+// chart below the active report chart. Keeping the two taxonomies on separate
+// charts prevents any misreading of "Commercial" as physical hedging.
+// Open Interest is shared: both families report the identical value for each
+// contract and date, so it is only offered in the active chart.
+const L = {
+  oi: 'Open Interest (All)',
+  ncLong: 'Noncommercial Positions-Long (All)',
+  ncShort: 'Noncommercial Positions-Short (All)',
+  ncSpread: 'Noncommercial Positions-Spreading (All)',
+  cLong: 'Commercial Positions-Long (All)',
+  cShort: 'Commercial Positions-Short (All)',
+};
+
+export const LEGACY_METRICS: MetricDef[] = [
+  {
+    key: 'legacyCommercialShort',
+    label: 'Commercial Short',
+    color: '#b07d62',
+    resolve: (v) => num(v, L.cShort),
+  },
+  {
+    key: 'legacyCommercialLong',
+    label: 'Commercial Long',
+    color: '#8a9d83',
+    resolve: (v) => num(v, L.cLong),
+  },
+  {
+    key: 'legacyNoncommercialLong',
+    label: 'Noncommercial Long',
+    color: '#6d8fb8',
+    resolve: (v) => num(v, L.ncLong),
+  },
+  {
+    key: 'legacyNoncommercialShort',
+    label: 'Noncommercial Short',
+    color: '#c49966',
+    resolve: (v) => num(v, L.ncShort),
+  },
+  {
+    key: 'legacyNoncommercialTotal',
+    label: 'Noncommercial Total',
+    color: '#9b7db5',
+    resolve: (v) => num(v, L.ncLong) + num(v, L.ncShort) + num(v, L.ncSpread),
+  },
+  {
+    key: 'legacyCommercialTotal',
+    label: 'Commercial Total',
+    color: '#77a6a6',
+    resolve: (v) => num(v, L.cLong) + num(v, L.cShort),
+  },
+];
+
 // Selectable series per report family. Derived totals sum long + short +
 // spreading because CFTC publishes no single "total" column per group.
 const COMMODITY_METRICS: MetricDef[] = [
   {
     key: 'swapShort',
     label: 'Swap Dealers Short',
-    color: '#ef6c6c',
+    color: '#d6c08c',
     resolve: (v) => num(v, D.swapShort),
   },
   {
@@ -246,12 +301,21 @@ export const DEFAULT_METRICS_BY_CATEGORY: Record<Category, string[]> = {
   Crypto: ['dealerShort', 'dealerLong', 'levFundLong', 'levFundShort'],
 };
 
+export const DEFAULT_LEGACY_METRICS = [
+  'legacyCommercialShort',
+  'legacyCommercialLong',
+  'legacyNoncommercialLong',
+  'legacyNoncommercialShort',
+];
+
 export const REPORT_LABELS: Record<Category, string> = {
   Commodity: 'CFTC Disaggregated COT',
   Forex: 'CFTC TFF',
   Stock: '',
   Crypto: 'CFTC TFF',
 };
+
+export const LEGACY_REPORT_LABEL = 'CFTC Legacy COT';
 
 // Backwards-compatible aliases for the commodity (Disaggregated) family.
 export const METRICS = COMMODITY_METRICS;

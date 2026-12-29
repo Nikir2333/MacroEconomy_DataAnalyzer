@@ -50,9 +50,11 @@ const reportArchives = (prefix: string, suffix: string): string[] => {
 const DISAGG_FILES = reportArchives('fut_disagg_txt_', '.zip');
 const TFF_FILES = reportArchives('fut_fin_txt_', '.zip');
 
-// Legacy COT archive / headers retained for reference and bridge validation
-// only. The active pipelines read Disaggregated and TFF instead: Legacy puts
-// Swap Dealers inside "Commercial", which misrepresents physical hedging.
+// Legacy COT archive is retained alongside the two active report families so
+// every asset page can show both the original Commercial / Noncommercial series
+// and the newer Disaggregated / TFF series. Legacy mixes Swap Dealers into
+// "Commercial", so it is kept as a clearly labelled legacy view, never merged
+// silently into the newer classifications.
 const LEGACY_FILES = reportArchives('deacot', '.zip');
 const DATE_COL = 'As of Date in Form YYYY-MM-DD';
 const NAME_COL = 'Market and Exchange Names';

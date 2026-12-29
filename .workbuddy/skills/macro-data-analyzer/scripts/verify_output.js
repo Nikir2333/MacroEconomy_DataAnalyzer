@@ -24,6 +24,16 @@ const FILE_NAMES = {
   Crypto: 'crypto',
 };
 
+// Retained Legacy COT outputs are written alongside the active ones.
+const LEGACY_EXPECTED = {
+  Commodity: ['copper', 'gold', 'silver', 'wti'],
+  Forex: ['audusd', 'eurusd', 'gbpusd', 'nzdusd', 'usd', 'usdcad', 'usdjpy'],
+  Stock: [],
+  Crypto: ['btc', 'btcmicro'],
+};
+const LEGACY_SOURCE_REPORT = 'CFTC Legacy COT (futures only, retained)';
+const LEGACY_COLUMNS = 131; // 129 raw columns + asset + date
+
 // Per-category CFTC futures-only report contract.
 const SCHEMAS = {
   Commodity: {
@@ -134,9 +144,75 @@ async function verifyCategory(category) {
   );
 }
 
+async function verifyLegacy(category) {
+  const assets = LEGACY_EXPECTED[category];
+  if (assets.length === 0) return;
+  const folder = path.join(process.cwd(), 'output', category);
+  const base = FILE_NAMES[category];
+  const xlsx = path.join(folder, `${base}_legacy.xlsx`);
+  const json = path.join(folder, `${base}_legacy.json`);
+  console.log(`\n[${category} / Legacy COT]`);
+  check(fs.existsSync(xlsx), 'Legacy Excel workbook exists');
+  check(fs.existsSync(json), 'Legacy JSON payload exists');
+  if (!fs.existsSync(xlsx) || !fs.existsSync(json)) return;
+
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.readFile(xlsx);
+  const all = wb.getWorksheet('All');
+  check(Boolean(all), 'Legacy All worksheet readable');
+  if (all) check(all.columnCount === LEGACY_COLUMNS, `Legacy workbook has ${LEGACY_COLUMNS} columns`);
+  const payload = JSON.parse(fs.readFileSync(json, 'utf8'));
+  check(payload.sourceReport === LEGACY_SOURCE_REPORT, 'Legacy sourceReport matches report family');
+  check(
+    payload.assets.slice().sort().join(',') === assets.slice().sort().join(','),
+    'Legacy JSON asset list matches expectation',
+  );
+  const sample = payload.rows[0];
+  check(
+    sample && typeof sample.values['Open Interest (All)'] === 'number' &&
+      typeof sample.values['Commercial Positions-Short (All)'] === 'number' &&
+      typeof sample.values['Noncommercial Positions-Long (All)'] === 'number',
+    'Legacy JSON carries numeric OI / Commercial / Noncommercial values',
+  );
+}
+
+/**
+ * Commodity identity: Legacy Commercial long/short = Producer/Merchant +
+ * Swap Dealers + Swap spreading (spread is counted on both sides, so it cancels
+ * in the net but must be included in gross long/short checks).
+ */
+function verifyCommodityIdentity() {
+  console.log('\n[Legacy / Disaggregated identity]');
+  const d = JSON.parse(fs.readFileSync(
+    path.join(process.cwd(), 'output', 'Commodity', 'commodity.json'), 'utf8'));
+  const l = JSON.parse(fs.readFileSync(
+    path.join(process.cwd(), 'output', 'Commodity', 'commodity_legacy.json'), 'utf8'));
+  const byKey = new Map(l.rows.map((row) => [`${row.asset}|${row.date}`, row.values]));
+  let checked = 0;
+  let maxErr = 0;
+  for (const row of d.rows) {
+    const lv = byKey.get(`${row.asset}|${row.date}`);
+    if (!lv) continue;
+    const v = row.values;
+    const n = (obj, key) => Number(obj[key] || 0);
+    const spread = n(v, 'Swap__Positions_Spread_All');
+    const long = n(v, 'Prod_Merc_Positions_Long_All') + n(v, 'Swap_Positions_Long_All') + spread;
+    const short = n(v, 'Prod_Merc_Positions_Short_All') + n(v, 'Swap__Positions_Short_All') + spread;
+    maxErr = Math.max(
+      maxErr,
+      Math.abs(long - n(lv, 'Commercial Positions-Long (All)')),
+      Math.abs(short - n(lv, 'Commercial Positions-Short (All)')),
+    );
+    checked += 1;
+  }
+  check(checked > 500 && maxErr === 0, `Legacy Commercial identity holds across ${checked} rows (max error ${maxErr})`);
+}
+
 async function main() {
   console.log('Verifying generated CFTC output...');
   for (const category of Object.keys(EXPECTED)) await verifyCategory(category);
+  for (const category of Object.keys(LEGACY_EXPECTED)) await verifyLegacy(category);
+  verifyCommodityIdentity();
 
   if (failures.length > 0) {
     console.error(`\n${failures.length} check(s) failed.`);

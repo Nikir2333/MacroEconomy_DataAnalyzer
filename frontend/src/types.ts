@@ -14,6 +14,10 @@ export interface PositionRow {
 export interface CategoryPayload {
   category: Category;
   updatedAt: string;
+  /** Active report family (Disaggregated COT or TFF). */
+  sourceReport?: string;
+  /** Retained Legacy COT family merged into the same rows. */
+  legacySourceReport?: string;
   columns: string[];
   assets: string[];
   rows: PositionRow[];

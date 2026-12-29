@@ -31,6 +31,8 @@ import type {
   PriceBar,
   RangeKey,
 } from '@/types';
+import PriceVolumePairModal from '@/components/PriceVolumePairModal';
+import { buildPriceVolumeRegime } from '../../../src/price-volume-regime';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -84,6 +86,7 @@ export default function EquityDailyChart({ payload }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<HoverState | null>(null);
   const [justAdded, setJustAdded] = useState(false);
+  const [pairOpen, setPairOpen] = useState(false);
   const addStock = useWatchlistStore((state) => state.addStock);
   const isFavorite = useWatchlistStore((state) =>
     state.groups.some((group) => group.items.some((item) => item.code === payload.code)),
@@ -95,10 +98,15 @@ export default function EquityDailyChart({ payload }: Props) {
   const setRange = useEquityChartStore((state) => state.setRange);
   const setIndicators = useEquityChartStore((state) => state.setIndicators);
   const clearIndicators = useEquityChartStore((state) => state.clearIndicators);
+  const showMa = useEquityChartStore((state) => state.showMa);
 
   const rows = useMemo(
     () => [...payload.rows].sort((a, b) => a.date.localeCompare(b.date)),
     [payload.rows],
+  );
+  const analysis = useMemo(
+    () => (rows.length > 0 ? buildPriceVolumeRegime(rows) : []),
+    [rows],
   );
   const latestBar = rows.length ? rows[rows.length - 1] : null;
 
@@ -294,6 +302,7 @@ export default function EquityDailyChart({ payload }: Props) {
     : 0;
 
   return (
+    <>
     <Card className="overflow-hidden">
       <CardHeader className="gap-4 border-b pb-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -414,33 +423,46 @@ export default function EquityDailyChart({ payload }: Props) {
                 </Button>
               )}
             </div>
-            <ToggleGroup
-              type="multiple"
-              value={selected}
-              onValueChange={(values) => {
-                const valid = values
-                  .filter((value): value is EquityIndicatorId =>
-                    EQUITY_INDICATORS.some((item) => item.id === value),
-                  )
-                  .slice(0, EQUITY_MAX_SUBCHARTS);
-                setIndicators(valid);
-              }}
-              variant="outline"
-              size="sm"
-              className="justify-start"
-            >
-              {EQUITY_INDICATORS.map((item) => (
-                <ToggleGroupItem
-                  key={item.id}
-                  value={item.id}
-                  title={item.rationale}
-                  disabled={selected.length >= EQUITY_MAX_SUBCHARTS && !selected.includes(item.id)}
-                  className="px-2.5 text-[11px]"
-                >
-                  {item.label}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
+            <div className="flex flex-wrap items-center gap-2">
+              <ToggleGroup
+                type="multiple"
+                value={selected}
+                onValueChange={(values) => {
+                  const valid = values
+                    .filter((value): value is EquityIndicatorId =>
+                      EQUITY_INDICATORS.some((item) => item.id === value),
+                    )
+                    .slice(0, EQUITY_MAX_SUBCHARTS);
+                  setIndicators(valid);
+                }}
+                variant="outline"
+                size="sm"
+                className="justify-start"
+              >
+                {EQUITY_INDICATORS.map((item) => (
+                  <ToggleGroupItem
+                    key={item.id}
+                    value={item.id}
+                    title={item.rationale}
+                    disabled={selected.length >= EQUITY_MAX_SUBCHARTS && !selected.includes(item.id)}
+                    className="px-2.5 text-[11px]"
+                  >
+                    {item.label}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setPairOpen(true)}
+                title="弹窗查看股价 K 线与 vv%、换手率配对图"
+                className="h-8 px-2.5 text-[11px]"
+              >
+                <ChartCandlestick className="mr-1.5 h-3.5 w-3.5" />
+                配对当前股票价量
+              </Button>
+            </div>
           </div>
         </div>
       </CardHeader>
@@ -487,5 +509,14 @@ export default function EquityDailyChart({ payload }: Props) {
         </div>
       </CardContent>
     </Card>
+    {pairOpen && (
+      <PriceVolumePairModal
+        payload={payload}
+        analysis={analysis}
+        showMa={showMa}
+        onClose={() => setPairOpen(false)}
+      />
+    )}
+    </>
   );
 }

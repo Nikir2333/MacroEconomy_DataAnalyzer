@@ -1,6 +1,7 @@
-// Main chart: a full weekly line chart built with ECharts and wrapped in
-// shadcn/ui surface and controls. The X axis uses a mutually exclusive
-// 1Y / 3Y / 5Y window; every selected metric is a primary series.
+// Weekly CFTC line chart built with ECharts and wrapped in shadcn/ui surface and
+// controls. Used twice per asset page: once for the active report family and
+// once for the retained Legacy COT, each with its own series selection so the
+// two taxonomies are never mixed on one chart.
 
 import { useMemo } from 'react';
 import ReactEChartsCore from 'echarts-for-react/lib/core';
@@ -10,8 +11,8 @@ import { GridComponent, TooltipComponent, DataZoomComponent } from 'echarts/comp
 import { CanvasRenderer } from 'echarts/renderers';
 import type { EChartsOption } from 'echarts';
 import { LineChart as LineChartIcon } from 'lucide-react';
-import type { CategoryPayload, RangeKey } from '@/types';
-import { ASSETS, METRICS_BY_CATEGORY, RANGES } from '@/config';
+import type { CategoryPayload, MetricDef, RangeKey } from '@/types';
+import { ASSETS, RANGES } from '@/config';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -26,9 +27,14 @@ interface Props {
   payload: CategoryPayload;
   asset: string;
   range: RangeKey;
+  metrics: MetricDef[];
   selected: string[];
   onToggleMetric: (key: string) => void;
-  onRangeChange: (range: RangeKey) => void;
+  /** Only the primary chart exposes the range control; the secondary chart follows it. */
+  onRangeChange?: (range: RangeKey) => void;
+  title: string;
+  description: string;
+  height?: number;
 }
 
 /** Return the date `years` before `iso`, keeping ISO yyyy-mm-dd form. */
@@ -42,12 +48,15 @@ export default function PositioningChart({
   payload,
   asset,
   range,
+  metrics,
   selected,
   onToggleMetric,
   onRangeChange,
+  title,
+  description,
+  height = 460,
 }: Props) {
   const assetLabel = ASSETS.find((item) => item.key === asset)?.label ?? asset;
-  const metrics = METRICS_BY_CATEGORY[payload.category] ?? [];
 
   // Rows are sorted ascending and filtered to the chosen window. The window is
   // anchored on the latest report date in the asset, not the wall clock.
@@ -117,11 +126,9 @@ export default function PositioningChart({
           <div className="space-y-1.5">
             <CardTitle className="flex items-center gap-2 text-base">
               <LineChartIcon className="h-4 w-4 text-primary" />
-              CFTC Positioning
+              {title}
             </CardTitle>
-            <CardDescription>
-              Weekly disaggregated CFTC series · one point per report
-            </CardDescription>
+            <CardDescription>{description}</CardDescription>
           </div>
           <Badge variant="secondary" className="font-mono text-[10px]">
             {visible.length} points
@@ -129,35 +136,38 @@ export default function PositioningChart({
         </div>
 
         <div className="flex flex-wrap items-start gap-x-8 gap-y-4">
-          <div className="space-y-2">
-            <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              Time range
-            </div>
-            <ToggleGroup
-              type="single"
-              value={range}
-              onValueChange={(value) => {
-                const next = RANGES.find((item) => item.key === value);
-                if (next) onRangeChange(next.key);
-              }}
-              variant="outline"
-              size="sm"
-              className="justify-start"
-            >
-              {RANGES.map((item) => (
-                <ToggleGroupItem
-                  key={item.key}
-                  value={item.key}
-                  aria-label={`${item.years} year window`}
-                  className="px-3 font-mono text-xs"
+          {onRangeChange && (
+            <>
+              <div className="space-y-2">
+                <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  Time range
+                </div>
+                <ToggleGroup
+                  type="single"
+                  value={range}
+                  onValueChange={(value) => {
+                    const next = RANGES.find((item) => item.key === value);
+                    if (next) onRangeChange(next.key);
+                  }}
+                  variant="outline"
+                  size="sm"
+                  className="justify-start"
                 >
-                  {item.key}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </div>
-
-          <Separator orientation="vertical" className="hidden h-14 lg:block" />
+                  {RANGES.map((item) => (
+                    <ToggleGroupItem
+                      key={item.key}
+                      value={item.key}
+                      aria-label={`${item.years} year window`}
+                      className="px-3 font-mono text-xs"
+                    >
+                      {item.key}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+              </div>
+              <Separator orientation="vertical" className="hidden h-14 lg:block" />
+            </>
+          )}
 
           <div className="min-w-0 flex-1 space-y-2">
             <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
@@ -165,7 +175,7 @@ export default function PositioningChart({
             </div>
             <div className="flex flex-wrap gap-2">
               {metrics.map((metric) => {
-                const id = `metric-${metric.key}`;
+                const id = `metric-${title.replace(/\s+/g, '-').toLowerCase()}-${metric.key}`;
                 const checked = selected.includes(metric.key);
                 return (
                   <div key={metric.key} className="flex items-center space-x-2">
@@ -198,10 +208,10 @@ export default function PositioningChart({
           <span className="mr-auto">
             {visible.length ? `${visible[0].date} → ${visible[visible.length - 1].date}` : 'no data'}
           </span>
-          <span>{selected.length} series visible</span>
+          <span>{selected.filter((key) => metrics.some((m) => m.key === key)).length} series visible</span>
         </div>
 
-        <div className="h-[460px] w-full">
+        <div className="w-full" style={{ height }}>
           {visible.length > 0 && selected.length > 0 ? (
             <ReactEChartsCore
               echarts={echarts}

@@ -92,6 +92,7 @@ export interface BtcDistributionPayload {
 }
 
 const payloadCache = new Map<Category, Promise<CategoryPayload>>();
+const legacyCache = new Map<Category, Promise<CategoryPayload | null>>();
 const btcCache: { current: Promise<CategoryPayload> | null } = { current: null };
 let btcDistributionCache: Promise<BtcDistributionPayload | null> | null = null;
 const priceCache = new Map<Category, Promise<PricePayload>>();
@@ -100,15 +101,57 @@ let hkM2Cache: Promise<HkM2Payload> | null = null;
 let hotSearchCache: Promise<HotSearchPayload> | null = null;
 let globalHeatCache: Promise<GlobalHeatPayload | null> | null = null;
 
+/** Optional retained Legacy COT payload; a missing file must not break the page. */
+function loadLegacyPayload(category: Category): Promise<CategoryPayload | null> {
+  if (!legacyCache.has(category)) {
+    const url = `${import.meta.env.BASE_URL}data/${category.toLowerCase()}_legacy.json`;
+    legacyCache.set(
+      category,
+      fetch(url)
+        .then((response) => (response.ok ? (response.json() as Promise<CategoryPayload>) : null))
+        .catch(() => null),
+    );
+  }
+  return legacyCache.get(category)!;
+}
+
+/**
+ * Merge retained Legacy COT columns into the active (Disaggregated / TFF) rows
+ * by asset + report date. The two families use disjoint column names, so both
+ * sets of series can be selected on the same chart; legacy never overwrites
+ * active values.
+ */
+async function withLegacyRows(
+  category: Category,
+  primary: CategoryPayload,
+): Promise<CategoryPayload> {
+  const legacy = await loadLegacyPayload(category);
+  if (!legacy) return primary;
+  const byKey = new Map(legacy.rows.map((row) => [`${row.asset}|${row.date}`, row.values]));
+  const rows = primary.rows.map((row) => {
+    const legacyValues = byKey.get(`${row.asset}|${row.date}`);
+    return legacyValues
+      ? { ...row, values: { ...row.values, ...legacyValues } }
+      : row;
+  });
+  const columns = [
+    ...primary.columns,
+    ...legacy.columns.filter((column) => !primary.columns.includes(column)),
+  ];
+  return { ...primary, columns, legacySourceReport: legacy.sourceReport, rows };
+}
+
 export function loadPayload(category: Category): Promise<CategoryPayload> {
   if (!payloadCache.has(category)) {
     const url = `${import.meta.env.BASE_URL}data/${category.toLowerCase()}.json`;
-    const request = fetch(url).then((response) => {
-      if (!response.ok) {
-        throw new Error(`${category} payload not found (${response.status}). Run the collector first.`);
-      }
-      return response.json() as Promise<CategoryPayload>;
-    });
+    const request = fetch(url)
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(`${category} payload not found (${response.status}). Run the collector first.`);
+        }
+        return response.json() as Promise<CategoryPayload>;
+      })
+      .then((data) => withLegacyRows(category, data));
     payloadCache.set(category, request);
   }
   return payloadCache.get(category)!;
@@ -156,7 +199,8 @@ export function loadBtcPayload(): Promise<CategoryPayload> {
           assets: ['btc'],
           rows,
         };
-      });
+      })
+      .then((data) => withLegacyRows('Crypto', data));
   }
   return btcCache.current;
 }

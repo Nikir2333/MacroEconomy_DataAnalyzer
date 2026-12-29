@@ -1,19 +1,20 @@
 # Data Contracts
 
-## Source reports (dual track)
+## Source reports (active + retained Legacy)
 
-The active pipeline uses two disjoint CFTC futures-only report families. Legacy COT (`deacot<YYYY>.zip`) is kept only as a reference/bridge archive: it lumps Swap Dealers into "Commercial", so a "commercial short" mixes physical hedgers with banks hedging OTC swaps.
+The active pipeline uses two disjoint CFTC futures-only report families, and additionally retains the original **Legacy COT** family across all three categories so every asset page can show both classifications. Legacy lumps Swap Dealers into "Commercial", so a "commercial short" mixes physical hedgers with banks hedging OTC swaps; it is therefore labelled as a legacy view (`*_legacy`, its own separate chart below the active one) and never mixed with the active series on one plot.
 
 | Family | Category | Annual archive | Columns (incl. asset + date) | Trader classes |
 | --- | --- | --- | --- | --- |
 | Disaggregated COT | Commodity | `fut_disagg_txt<YYYY>.zip` | 193 (191 + 2) | `Prod_Merc`, `Swap`, `M_Money`, `Other_Rept` |
 | TFF | Forex, Crypto | `fut_fin_txt<YYYY>.zip` | 89 (87 + 2) | `Dealer`, `Asset_Mgr`, `Lev_Money`, `Other_Rept` |
+| Legacy COT (retained) | Commodity, Forex, Crypto | `deacot<YYYY>.zip` | 131 (129 + 2) | `Commercial`, `Noncommercial` |
 
 - Base URL: `https://www.cftc.gov/files/dea/history/`
 - One archive per year; the current-year archive grows weekly. Release time: Friday 15:30 US Eastern, normally referring to the prior Tuesday's close (some 2026 reports use Monday/Wednesday report dates).
 - Inside each ZIP is a single comma-separated `.txt` file with a header row.
-- Date column: `Report_Date_as_YYYY-MM-DD`; contract column: `Market_and_Exchange_Names`.
-- Identity in Disaggregated: `Commercial = Prod_Merc + Swap`, `Non-commercial = M_Money + Other_Rept` (exact to 0 contracts against the Legacy archive). TFF is a **reclassification by firm type**, not an exact sum of the Legacy buckets — never splice Legacy and TFF series as if comparable.
+- Date column: `Report_Date_as_YYYY-MM-DD`; contract column: `Market_and_Exchange_Names` for the active families. Legacy uses `As of Date in Form YYYY-MM-DD` and `Market and Exchange Names`.
+- Gross identity in Disaggregated: `Commercial Long/Short = Prod_Merc + Swap + Swap spreading` (spread counted on both sides and cancels in net), `Non-commercial = M_Money + Other_Rept` (exact to 0 contracts against the Legacy archive across all 1,064 commodity rows). TFF is a **reclassification by firm type**, not an exact sum of the Legacy buckets — never splice Legacy and TFF series as if comparable.
 
 ## Tracked contracts
 
@@ -53,15 +54,20 @@ All source columns of each family are preserved verbatim. Commonly inspected gro
 - Disaggregated: `Open_Interest_All`, `Prod_Merc_Positions_Long_All` / `..._Short_All`, `Swap_Positions_Long_All` / `Swap__Positions_Short_All` / `Swap__Positions_Spread_All` (**double underscore** on the latter two), `M_Money_Positions_Long/Short/Spread_All`, `Other_Rept_Positions_Long/Short/Spread_All`.
 - TFF: `Open_Interest_All`, `Dealer_Positions_Long/Short/Spread_All`, `Asset_Mgr_Positions_Long/Short/Spread_All`, `Lev_Money_Positions_Long/Short/Spread_All`, `Other_Rept_Positions_Long/Short/Spread_All`.
 - Both: `Tot_Rept_Positions_Long/Short_All`, `NonRept_Positions_Long/Short_All`, `Change_in_*`, `Pct_of_OI_*`, `Traders_*`, `Conc_Gross_LE_4/8_TDR_*`, `Conc_Net_LE_4/8_TDR_*`.
+- Legacy (retained): `Open Interest (All)`, `Commercial Positions-Long/Short (All)`, `Noncommercial Positions-Long/Short/Spreading (All)`, `Total Reportable Positions-Long/Short (All)`, `Nonreportable Positions-Long/Short (All)`, plus `Concentration-*` and `Traders-*`.
 
-The exporter prepends two organising columns: `asset` and `date`. Total column count is 193 (Commodity) or 89 (Forex).
+The exporter prepends two organising columns: `asset` and `date`. Total column count is 193 (Commodity active), 89 (Forex active) or 131 (Legacy across Commodity/Forex/Crypto). Active and Legacy outputs are separate files; the frontend merges them by `asset` + `date` under disjoint column names.
 
 ## Output layout
 
 ```
-output/<Category>/<category>.xlsx
+output/<Category>/<category>.xlsx              # active family (Disaggregated / TFF)
 output/<Category>/<category>.json
+output/<Category>/<category>_legacy.xlsx       # retained Legacy COT (same schema for all categories)
+output/<Category>/<category>_legacy.json
 ```
+
+`_legacy` files are emitted for Commodity, Forex and Crypto. The persistent stores are `data/positions-store.json` (active) and `data/legacy-positions-store.json` (retained), managed by `src/store.ts` and `src/legacy.ts` respectively.
 
 Workbook sheets:
 
@@ -72,7 +78,7 @@ Rows are grouped by asset and sorted by date descending. Numeric-looking strings
 
 ## Weekly OHLC contract
 
-Price data is a **separate** pipeline with its own workbooks and store. It does not change the 131-column CFTC schema.
+Price data is a **separate** pipeline with its own workbooks and store. It does not change the active CFTC schemas (193 / 89 columns) or the retained Legacy schema (131 columns).
 
 - Primary source: `https://push2his.eastmoney.com/api/qt/stock/kline/get` with `klt=102` (weekly), `fqt=0`.
 - Fallback source: Sina daily K-lines, aggregated into weekly bars:
@@ -104,7 +110,8 @@ interface CategoryPayload {
   category: 'Commodity' | 'Forex' | 'Stock' | 'Crypto';
   updatedAt: string;                 // ISO 8601 timestamp
   sourceReport?: string;             // CFTC report family behind this payload
-  columns: string[];                 // asset, date, then 191 (Disaggregated) or 87 (TFF) raw columns
+  legacySourceReport?: string;       // set in browser when *_legacy.json is merged in
+  columns: string[];                 // active columns, plus retained Legacy columns after merge
   assets: string[];
   rows: Array<{
     asset: string;

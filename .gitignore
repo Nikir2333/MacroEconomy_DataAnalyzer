@@ -23,6 +23,7 @@ data/raw/xhs-heat/
 
 # Generated data store and exports (rebuilt by the collectors)
 data/positions-store.json
+data/legacy-positions-store.json
 data/price-store.json
 data/dividend-store.json
 data/btc-positioning-store.json

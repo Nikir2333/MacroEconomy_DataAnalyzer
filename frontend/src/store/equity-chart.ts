@@ -64,16 +64,19 @@ interface EquityChartState {
   chartType: PriceChartType;
   range: RangeKey;
   indicators: EquityIndicatorId[];
+  showMa: boolean;
   setChartType: (value: PriceChartType) => void;
   setRange: (value: RangeKey) => void;
   setIndicators: (ids: EquityIndicatorId[]) => void;
   clearIndicators: () => void;
+  setShowMa: (value: boolean) => void;
 }
 
 const defaultState = () => ({
   chartType: 'candlestick' as PriceChartType,
   range: '3Y' as RangeKey,
   indicators: [] as EquityIndicatorId[],
+  showMa: true,
 });
 
 const sanitise = (value: unknown): EquityIndicatorId[] => {
@@ -90,6 +93,7 @@ export const useEquityChartStore = create<EquityChartState>()(
       setRange: (range) => set({ range }),
       setIndicators: (ids) => set({ indicators: sanitise(ids) }),
       clearIndicators: () => set({ indicators: [] }),
+      setShowMa: (showMa) => set({ showMa }),
     }),
     {
       name: 'ficc-equity-chart-v1',
@@ -99,6 +103,7 @@ export const useEquityChartStore = create<EquityChartState>()(
         chartType: state.chartType,
         range: state.range,
         indicators: state.indicators,
+        showMa: state.showMa,
       }),
       merge: (persisted, current) => {
         const saved = (persisted ?? {}) as Partial<EquityChartState>;
@@ -107,6 +112,7 @@ export const useEquityChartStore = create<EquityChartState>()(
           chartType: saved.chartType ?? current.chartType,
           range: saved.range ?? current.range,
           indicators: sanitise(saved.indicators),
+          showMa: saved.showMa ?? current.showMa,
         };
       },
     },

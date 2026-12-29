@@ -4,7 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { execFileSync } from 'child_process';
 import AdmZip from 'adm-zip';
-import { RAW_DIR, CFTC_BASE, DISAGG_FILES, TFF_FILES } from '../config';
+import { RAW_DIR, CFTC_BASE, DISAGG_FILES, TFF_FILES, LEGACY_FILES } from '../config';
 import { FetchResult } from './types';
 
 const UA = 'Mozilla/5.0';
@@ -94,13 +94,14 @@ async function ensureArchive(name: string, forceRefresh: boolean): Promise<Fetch
 }
 
 /**
- * Ensure all annual archives for both active report families exist locally.
- * By default a verified local copy is reused; network access happens only
- * with --refresh, and a failed refresh never destroys the cached file.
+ * Ensure all annual archives for Disaggregated, TFF and the retained Legacy
+ * COT family exist locally. By default a verified local copy is reused;
+ * network access happens only with --refresh, and a failed refresh never
+ * destroys the cached file.
  */
 export async function fetchAll(forceRefresh = false): Promise<FetchResult[]> {
   fs.mkdirSync(RAW_DIR, { recursive: true });
-  const names = [...DISAGG_FILES, ...TFF_FILES];
+  const names = [...DISAGG_FILES, ...TFF_FILES, ...LEGACY_FILES];
   const result: FetchResult[] = [];
   for (const name of names) {
     result.push(await ensureArchive(name, forceRefresh));

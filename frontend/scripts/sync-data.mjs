@@ -26,6 +26,10 @@ for (const category of CATEGORIES) {
       target: path.join(publicDir, `${lower}.json`),
     },
     {
+      source: path.join(outputDir, category, `${lower}_legacy.json`),
+      target: path.join(publicDir, `${lower}_legacy.json`),
+    },
+    {
       source: path.join(outputDir, category, `${lower}_prices.json`),
       target: path.join(publicDir, `${lower}_prices.json`),
     },
