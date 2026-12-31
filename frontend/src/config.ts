@@ -62,6 +62,14 @@ export const ASSETS: AssetView[] = [
     sublabel: 'Hot Search · weekly',
     category: 'Stock',
   },
+  // Weekly Xiaohongshu per-keyword heat index (DataXAPI). Observation only;
+  // one series per keyword, never ranked across keywords.
+  {
+    key: 'xhs_heat',
+    label: '小红书热度',
+    sublabel: 'Xiaohongshu Keyword Heat · weekly',
+    category: 'Stock',
+  },
   // Crypto: only the standard CME Bitcoin futures contract is exposed here.
   // Its payload is btc_positioning.json (flat keys) adapted to the shared
   // CategoryPayload shape by loadBtcPayload, so it reuses AssetPage verbatim.

@@ -9,6 +9,7 @@ import DividendPage from '@/pages/DividendPage';
 import EquityDailyPage from '@/pages/EquityDailyPage';
 import HkM2Page from '@/pages/HkM2Page';
 import HotSearchPage from '@/pages/HotSearchPage';
+import XhsHeatPage from '@/pages/XhsHeatPage';
 
 export default function App() {
   return (
@@ -21,6 +22,7 @@ export default function App() {
           <Route path="/Stock/hsi_hkd_pulse" element={<HkM2Page />} />
           <Route path="/Stock/cn_equity_daily" element={<EquityDailyPage />} />
           <Route path="/Stock/hot_search" element={<HotSearchPage />} />
+          <Route path="/Stock/xhs_heat" element={<XhsHeatPage />} />
           <Route path="/:category/:asset" element={<AssetPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

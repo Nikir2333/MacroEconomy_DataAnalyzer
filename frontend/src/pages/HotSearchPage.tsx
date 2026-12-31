@@ -9,6 +9,17 @@
 // All data is static: public/data/hot_search.json written by `npm run hot-search`.
 
 import { useEffect, useMemo, useState } from "react";
+import ReactEChartsCore from "echarts-for-react/lib/core";
+import * as echarts from "echarts/core";
+import { LineChart } from "echarts/charts";
+import {
+  GridComponent,
+  LegendComponent,
+  MarkLineComponent,
+  TooltipComponent,
+} from "echarts/components";
+import { CanvasRenderer } from "echarts/renderers";
+import type { EChartsOption } from "echarts";
 import { ChevronRight, Clock3, Flame, Info, TrendingUp } from "lucide-react";
 import { loadGlobalHeatPayload, loadHotSearchPayload } from "@/api/payload";
 import GlobalHeatPanel from "@/components/GlobalHeatPanel";
@@ -36,11 +47,52 @@ import type {
   HotWeekSignal,
 } from "@/types";
 
+echarts.use([
+  LineChart,
+  GridComponent,
+  LegendComponent,
+  MarkLineComponent,
+  TooltipComponent,
+  CanvasRenderer,
+]);
+
 const PLATFORM_COLORS: Record<string, string> = {
   weibo: "#e11d48",
   douyin: "#0f172a",
   xiaohongshu: "#f43f5e",
 };
+
+/** 最多保留的周度轨迹点数（一年 ≈ 52 周）。 */
+const MAX_TREND_WEEKS = 52;
+
+const FEVER_COLOR = "#0f172a";
+
+/** 每个投机概念固定配色，保证跨周/跨关键词调整时颜色不漂移。 */
+const CONCEPT_COLORS: Record<string, string> = {
+  gold: "#eab308",
+  silver: "#64748b",
+  nvidia: "#16a34a",
+  ai: "#8b5cf6",
+  chip: "#3b82f6",
+  robot: "#ec4899",
+  crypto: "#f97316",
+  "rare-earth": "#14b8a6",
+  ev: "#06b6d4",
+  oil: "#a16207",
+  property: "#f43f5e",
+  pharma: "#84cc16",
+};
+
+const FALLBACK_SERIES_COLORS = [
+  "#8b5cf6",
+  "#06b6d4",
+  "#ec4899",
+  "#84cc16",
+  "#f59e0b",
+  "#14b8a6",
+  "#3b82f6",
+  "#e11d48",
+];
 
 const categoryLabel = (category: string): string =>
   ({
@@ -347,82 +399,189 @@ function WeekTrend({
   activeWeek: string;
   defs: ResolvedKeyword[];
 }) {
-  const ordered = [...weeks].reverse(); // oldest first
-  if (ordered.length < 2) return null;
-  const scored = ordered.map((w) => scoreWeekKeywords(w, defs));
-  const speculative = defs.filter((d) => d.speculative);
-  const maxIndex = Math.max(10, ...scored.map((w) => w.feverIndex));
+  const ordered = useMemo(
+    () => [...weeks].reverse().slice(-MAX_TREND_WEEKS), // oldest first, max 52 weeks
+    [weeks]
+  );
+  const scored = useMemo(
+    () => ordered.map((w) => scoreWeekKeywords(w, defs)),
+    [ordered, defs]
+  );
+
+  const option = useMemo<EChartsOption>(() => {
+    const weekLabels = scored.map((w) => w.week);
+    const conceptMax = Math.max(
+      1,
+      ...scored.flatMap((w) => w.concepts.map((c) => c.score))
+    );
+    const rightMax = Math.max(2, Math.ceil(conceptMax * 1.2 * 10) / 10);
+    const symbolSize = scored.length > 20 ? 3 : 6;
+
+    const scoresByWeek = new Map<string, Map<string, number>>();
+    for (const w of scored) {
+      for (const c of w.concepts) {
+        let byId = scoresByWeek.get(c.id);
+        if (!byId) {
+          byId = new Map();
+          scoresByWeek.set(c.id, byId);
+        }
+        byId.set(w.week, c.score);
+      }
+    }
+
+    const colorFor = (def: ResolvedKeyword, index: number) =>
+      CONCEPT_COLORS[def.id] ??
+      FALLBACK_SERIES_COLORS[index % FALLBACK_SERIES_COLORS.length];
+
+    return {
+      animation: false,
+      grid: { left: 44, right: 44, top: 56, bottom: 30 },
+      legend: {
+        top: 2,
+        type: "scroll",
+        itemWidth: 14,
+        itemHeight: 8,
+        textStyle: { color: "#475569", fontSize: 10 },
+      },
+      tooltip: {
+        trigger: "axis",
+        backgroundColor: "#ffffff",
+        borderColor: "#e2e8f0",
+        textStyle: { color: "#0f172a", fontSize: 11 },
+        formatter: (raw: unknown) => {
+          const params = Array.isArray(raw) ? raw : [];
+          if (!params.length) return "";
+          const week = String(
+            (params[0] as { axisValue?: string }).axisValue ?? ""
+          );
+          const lines = [`<b>${week}</b>`];
+          let hitCount = 0;
+          for (const p of params as Array<{
+            seriesIndex?: number;
+            seriesName?: string;
+            marker?: string;
+            value?: number;
+          }>) {
+            const value = Number(p.value ?? 0);
+            if (p.seriesIndex === 0) {
+              lines.push(`${p.marker ?? ""} 狂热指数：<b>${value}</b> / 100`);
+              continue;
+            }
+            if (value <= 0) continue;
+            hitCount += 1;
+            lines.push(
+              `${p.marker ?? ""} ${p.seriesName ?? ""}：<b>${value.toFixed(2)}</b>`
+            );
+          }
+          if (hitCount === 0)
+            lines.push('<span style="color:#94a3b8">各概念本周均无命中</span>');
+          return lines.join("<br/>");
+        },
+      },
+      xAxis: {
+        type: "category",
+        data: weekLabels,
+        boundaryGap: scored.length < 3,
+        axisLabel: {
+          color: "#64748b",
+          fontSize: 10,
+          hideOverlap: true,
+          formatter: (value: string) => value.slice(5),
+        },
+        axisLine: { lineStyle: { color: "#cbd5e1" } },
+        axisTick: { alignWithLabel: true },
+      },
+      yAxis: [
+        {
+          type: "value",
+          name: "狂热指数",
+          min: 0,
+          max: 100,
+          nameTextStyle: { color: "#64748b", fontSize: 10 },
+          axisLabel: { color: "#64748b", fontSize: 10 },
+          splitLine: { lineStyle: { color: "#eef2f7" } },
+        },
+        {
+          type: "value",
+          name: "概念得分",
+          min: 0,
+          max: rightMax,
+          nameTextStyle: { color: "#64748b", fontSize: 10 },
+          axisLabel: { color: "#64748b", fontSize: 10 },
+          splitLine: { show: false },
+        },
+      ],
+      series: [
+        {
+          name: "狂热指数",
+          type: "line",
+          yAxisIndex: 0,
+          symbol: "circle",
+          symbolSize,
+          lineStyle: { color: FEVER_COLOR, width: 2, type: "dashed" },
+          itemStyle: { color: FEVER_COLOR },
+          markLine:
+            activeWeek && weekLabels.includes(activeWeek)
+              ? {
+                  silent: true,
+                  symbol: ["none", "none"],
+                  label: { show: false },
+                  lineStyle: { color: "#94a3b8", type: "dotted", width: 1 },
+                  data: [{ xAxis: activeWeek }],
+                }
+              : undefined,
+          data: scored.map((w) => w.feverIndex),
+        },
+        ...defs.map((def, index) => {
+          const color = colorFor(def, index);
+          return {
+            name: def.label,
+            type: "line" as const,
+            yAxisIndex: 1,
+            connectNulls: false,
+            symbol: "circle",
+            symbolSize,
+            lineStyle: { width: 2, color },
+            itemStyle: { color },
+            emphasis: { focus: "series" as const },
+            data: weekLabels.map((wk) => scoresByWeek.get(def.id)?.get(wk) ?? 0),
+          };
+        }),
+      ],
+    };
+  }, [scored, defs, activeWeek]);
+
   return (
     <Card>
       <CardHeader className="border-b pb-4">
-        <CardTitle className="text-base">投机概念 · 周度轨迹</CardTitle>
-        <CardDescription>狂热指数与各投机概念得分随时间的演变</CardDescription>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <CardTitle className="text-base">投机概念 · 周度轨迹</CardTitle>
+            <CardDescription>
+              每周一个数据点 · 最多保留 52 周 · 不同颜色区分各概念
+            </CardDescription>
+          </div>
+          <Badge variant="secondary" className="font-mono text-[10px]">
+            {scored.length} / {MAX_TREND_WEEKS} 周
+          </Badge>
+        </div>
       </CardHeader>
-      <CardContent className="space-y-4 pt-4">
-        <div>
-          <div className="mb-1.5 flex items-center justify-between text-[10px]">
-            <span className="font-semibold uppercase tracking-[0.1em] text-muted-foreground">
-              狂热指数
-            </span>
-            <span className="font-mono text-muted-foreground">
-              0 – {maxIndex}
-            </span>
+      <CardContent className="pt-3">
+        {scored.length === 0 ? (
+          <p className="py-8 text-center text-[11px] text-muted-foreground">
+            暂无周度快照数据
+          </p>
+        ) : (
+          <div className="h-[300px] w-full">
+            <ReactEChartsCore
+              echarts={echarts}
+              option={option}
+              notMerge
+              lazyUpdate
+              style={{ height: "100%", width: "100%" }}
+            />
           </div>
-          <div className="flex items-end gap-2">
-            {scored.map((w) => {
-              const tone = feverTone(w.feverIndex);
-              return (
-                <div
-                  key={w.week}
-                  className="flex min-w-0 flex-1 flex-col items-center gap-1"
-                >
-                  <span className="font-mono text-[9px] text-muted-foreground">
-                    {w.feverIndex}
-                  </span>
-                  <div
-                    className={`w-full rounded-t transition-all ${
-                      w.week === activeWeek ? "ring-1 ring-primary" : ""
-                    }`}
-                    style={{
-                      height: `${Math.max(
-                        4,
-                        (w.feverIndex / maxIndex) * 70
-                      )}px`,
-                      background: tone.bar,
-                    }}
-                  />
-                  <span className="text-[8px] text-muted-foreground">
-                    {w.week.slice(5)}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-        <Separator />
-        <div className="grid gap-2 sm:grid-cols-2">
-          {speculative.map((def) => {
-            const series = scored.map(
-              (w) => w.concepts.find((c) => c.id === def.id)?.score ?? 0
-            );
-            const max = Math.max(0.1, ...series);
-            return (
-              <div key={def.id}>
-                <div className="mb-1 text-[10px] font-medium">{def.label}</div>
-                <div className="flex items-end gap-px">
-                  {series.map((v, i) => (
-                    <div
-                      key={i}
-                      className="flex-1 rounded-t bg-orange-500/70"
-                      style={{ height: `${Math.max(2, (v / max) * 24)}px` }}
-                      title={`${scored[i].week}: ${v}`}
-                    />
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        )}
       </CardContent>
     </Card>
   );

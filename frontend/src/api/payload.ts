@@ -11,6 +11,7 @@ import type {
   HotSearchPayload,
   PositionRow,
   PricePayload,
+  XhsPayload,
 } from '../types';
 
 // The BTC collector writes flat numeric TFF keys (dealerLong, levMoneyShort,
@@ -100,6 +101,7 @@ let dividendCache: Promise<DividendPayload> | null = null;
 let hkM2Cache: Promise<HkM2Payload> | null = null;
 let hotSearchCache: Promise<HotSearchPayload> | null = null;
 let globalHeatCache: Promise<GlobalHeatPayload | null> | null = null;
+let xhsHeatCache: Promise<XhsPayload> | null = null;
 
 /** Optional retained Legacy COT payload; a missing file must not break the page. */
 function loadLegacyPayload(category: Category): Promise<CategoryPayload | null> {
@@ -288,4 +290,19 @@ export function loadGlobalHeatPayload(): Promise<GlobalHeatPayload | null> {
     });
   }
   return globalHeatCache;
+}
+
+/** Weekly Xiaohongshu keyword-heat index. Written by `npm run xhs-heat`. */
+export function loadXhsHeatPayload(): Promise<XhsPayload> {
+  if (!xhsHeatCache) {
+    xhsHeatCache = fetch(`${import.meta.env.BASE_URL}data/xhs_heat.json`).then((response) => {
+      if (!response.ok) {
+        throw new Error(
+          `Xiaohongshu heat payload not found (${response.status}). Run \`npm run xhs-heat\` first.`,
+        );
+      }
+      return response.json() as Promise<XhsPayload>;
+    });
+  }
+  return xhsHeatCache;
 }

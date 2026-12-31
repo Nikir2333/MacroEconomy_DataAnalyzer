@@ -3,7 +3,7 @@
 ---
 
 name: macro-data-analyzer
-description: This skill should be used when updating weekly CFTC positioning, weekly OHLC, dividend thermometer inputs, the monthly HSI / Hong Kong M2 pulse, on-demand A-share daily bars, the Value–Volume momentum engine, the weekly hot-search attention snapshots, the weekly BTC positioning / on-chain distribution observations, the weekly Xiaohongshu keyword-heat index via DataXAPI, or the floating watchlist in the MacroEconomy DataAnalyzer repository; adding assets or categories; validating generated Excel/JSON outputs; wiring them into the React chart frontend; or pushing changes to GitHub. It provides the data contracts, update workflows, CFTC Move / dividend heat / HSI-HKD pulse / hot-search fever / Xiaohongshu heat-index conventions, and known pitfalls (CFTC 403s, provider history caps, local proxy 502s, credential hygiene).
+description: This skill should be used when updating weekly CFTC positioning, weekly OHLC, dividend thermometer inputs, the monthly HSI / Hong Kong M2 pulse, on-demand A-share daily bars, the legacy Value–Volume momentum export engine, the live vv% / turnover price–volume chart and paired price-volume modal, the weekly hot-search attention snapshots, the weekly BTC positioning / on-chain distribution observations, the weekly Xiaohongshu keyword-heat index via DataXAPI, or the floating watchlist in the MacroEconomy DataAnalyzer repository; adding assets or categories; validating generated Excel/JSON outputs; wiring them into the React chart frontend; or pushing changes to GitHub. It provides the data contracts, update workflows, CFTC Move / dividend heat / HSI-HKD pulse / hot-search fever / Xiaohongshu heat-index / vv% conventions, and known pitfalls (CFTC 403s, provider history caps, local proxy 502s, credential hygiene).
 agent_created: true
 
 ---
@@ -14,14 +14,15 @@ agent_created: true
 
 Maintain several independent collectors in the `MacroEconomy_DataAnalyzer` repository, all TypeScript on Node.js. The CFTC collector downloads official **Disaggregated COT** annual ZIPs (`fut_disagg_txt<year>.zip`) for physical commodities and **TFF** annual ZIPs (`fut_fin_txt<year>.zip`) for FX and CME Bitcoin as the active families, and additionally retains **Legacy COT** (`deacot<year>.zip`) across Commodity, Forex and Crypto so every asset page can show both classifications. Legacy mixes Swap Dealers into "Commercial", so it is kept as a clearly labelled legacy view (`*_legacy` outputs, dashed chart series) rather than silently merged with the active classes. The price collector retrieves weekly OHLC bars; the dividend, HSI/HK M2 and VV pipelines are Stock-specific. Most write an Excel workbook plus a static JSON payload under `output/`; A-share daily bars are the exception — they are fetched on demand into a gitignored cache and served to the frontend by a local dev shim.
 
-**Current state:** Commodity (gold, silver, copper, wti) and Forex (usd, eurusd, gbpusd, usdjpy, audusd, nzdusd, usdcad) are complete end to end. Stock contains the **中国红利热度 / CDHI** daily reconstructed-signal page, the monthly **HSI-HKD脉冲** dataset (`#/Stock/hsi_hkd_pulse`), the on-demand **A股日线** page with a floating watchlist (`#/Stock/cn_equity_daily`), and a weekly **热搜关注度** page (`#/Stock/hot_search`) scoring investor concepts across public hot-search boards. A **Value–Volume momentum** chart is rendered below the A股日线 daily price panel by reusing the same `src/vv-momentum.ts` engine (`npm run vv`, `npm run vv:demo` also export it to Excel/JSON); real 同花顺筹码分布 is still the stage-2 hand-off — a dormant, unreferenced hook scaffold lives at `frontend/src/store/useChipDistribution.ts` for when higher-precision data arrives. Only the US equity pipeline is pending; `Crypto` is untouched.
+**Current state:** Commodity (gold, silver, copper, wti) and Forex (usd, eurusd, gbpusd, usdjpy, audusd, nzdusd, usdcad) are complete end to end. Stock contains the **中国红利热度 / CDHI** daily reconstructed-signal page, the monthly **HSI-HKD脉冲** dataset (`#/Stock/hsi_hkd_pulse`), the on-demand **A股日线** page with a floating watchlist (`#/Stock/cn_equity_daily`), and a weekly **热搜关注度** page (`#/Stock/hot_search`) scoring investor concepts across public hot-search boards. Below the Daily Price panel, the **价量分析 · vv% 与换手率** chart (`frontend/src/components/ValueVolumeChart.tsx`) is driven by `src/price-volume-regime.ts` — **only two indicators** (`vv% = volume / valuePct / 10000`, four significant digits, and `turnoverRate`), each with a point-in-time historical mean dashed line, plus optional cyan 30MA / green 60MA dashed lines on `vv%`. The Daily Price Subcharts toolbar has a **配对当前股票价量** button (right of ADX) opening `frontend/src/components/PriceVolumePairModal.tsx` — four time-aligned panes (K-line, volume, vv%, turnover). The older `src/vv-momentum.ts` engine (`pushEff`, quadrants, momentum score) is retained for CLI Excel/JSON export (`npm run vv`, `npm run vv:demo`) but **no longer drives the browser chart**. Real 同花顺筹码分布 is still the stage-2 hand-off — a dormant, unreferenced hook scaffold lives at `frontend/src/store/useChipDistribution.ts` for when higher-precision data arrives. Only the US equity pipeline is pending; `Crypto` has BTC-only positioning/distribution observations.
 
 ## When to Use This Skill
 
 - Refresh weekly positioning data or recover from a failed download.
 - Refresh weekly OHLC data, including the five-year window and weekend cutoff.
 - Refresh the monthly HSI / Hong Kong M2 pulse dataset or recover from a failed HKMA/Eastmoney fetch.
-- Run the Value–Volume momentum engine on a real A-share or in deterministic `--demo` mode.
+- Run the legacy Value–Volume momentum export engine on a real A-share or in deterministic `--demo` mode.
+- Maintain the live vv% / turnover chart, its 30MA / 60MA toggle, or the paired price-volume modal on the A股日线 page.
 - Fetch an A-share daily series, debug a symbol lookup, or diagnose provider fallbacks/cache staleness.
 - Maintain the A股日线 chart's 加入收藏 button or the floating watchlist's groups/rows.
 - Update the weekly Xiaohongshu keyword-heat index (黄金 / 白银 / BTC / 半导体 / 英伟达 etc.) via DataXAPI, or rebuild it offline from snapshots — read the methodology and source contract before touching the collector.
@@ -98,9 +99,29 @@ node .workbuddy/skills/macro-data-analyzer/scripts/verify_hk_m2.js
 
 Two sources merged by month key `yyyy-mm`: HKMA `supply-unadjusted-fc` money supply (`segment=new` 2018-07 onward plus `segment=old` back to 1994, paged 100 at a time, deduped by `end_of_month`) and Eastmoney monthly HSI K-lines (`secid=100.HSI`, `klt=103`). Raw HSI OHLC and HKMA `m1_*`/`m2_*`/`m3_*` (HK$ million) are preserved verbatim. Two derived columns are appended point-in-time: `m2_yoy = (m2_hkd[t] / m2_hkd[t-12] - 1) * 100` and `m2_pulse = m2_yoy[t] - m2_yoy[t-3]` (one-quarter acceleration). The store keeps a 15-month warm-up beyond the five-year export window so the t-12/t-15 bases survive for the oldest exported row; warm-up is trimmed at export (~63 rows). Latest HKMA months are null by design — money supply publishes with a lag; never impute them. Raw responses are cached under `data/raw/hk-m2/` and reused on a failed fetch, matching the CFTC resilience pattern. See `references/data_contracts.md` for exact fields and column layout.
 
-### 2e. Run the Value–Volume momentum engine
+### 2e. Price–volume analysis (live vv% chart + legacy CLI export)
 
-A descriptive layer ported from the early `ValueVolume_analyse.py` idea. It is **not** a trading signal: no backtest, no return prediction, and no 同花顺 chip-distribution data yet. The same engine is imported by `frontend/src/components/ValueVolumeChart.tsx` and drawn below the A股日线 chart — four panes (pushEff, ranks with 0.4/0.6 bands, score with 40/55/70 lines, quadrant strip) sharing the main chart's 1Y/3Y/5Y window.
+Two **different** engines coexist. Do not confuse their metric names:
+
+#### Live browser chart — `src/price-volume-regime.ts` (source of truth for `ValueVolumeChart.tsx`)
+
+Derived directly from the A-share daily bars, no new data source, no static JSON. Descriptive only — **not** a trading signal, **not** a regression, and deliberately reduced to two indicators:
+
+- `value% = (high − low) / close` — the day's realised volatility (小数). `validBars()` first clamps `high = max(h, o, c)` and `low = min(l, o, c)`.
+- **`vv% = round4Sig(volume / valuePct / 10000)`** — 成交万手数 ÷ 事实波动率, rounded to **four significant digits**; `null` when the range is zero. This equals `vvUnit` in the legacy engine and `1 / pushEff` (before rounding). **Smaller `vv%` = less volume needed to move price = higher push efficiency / easier chip accumulation; larger `vv%` = more volume needed for the same range / distribution pressure.** Do not describe it as an amplitude rate.
+- `turnoverRate` (%) from the daily bar; `ma30` / `ma60` are rolling `vv%` means **including** the current day (up to 30 / 60 valid sessions).
+- `vvHistMean` / `turnoverHistMean` are point-in-time means over **up to `histDays = 750` valid sessions strictly before `t`** (no look-ahead). Default: `DEFAULT_PV_PARAMS = { histDays: 750 }`.
+
+`PVRow = { date, close, volume, valuePct, vvPct, ma30, ma60, turnoverRate, vvHistMean, turnoverHistMean }`.
+
+Frontend contract:
+- `frontend/src/components/ValueVolumeChart.tsx` renders two panes sharing one time axis and the main chart's `range` (1Y/3Y/5Y): pane 0 `vv%` (blue) + gray dashed historical mean + optional cyan `#06b6d4` dashed 30MA and green `#16a34a` dashed 60MA; pane 1 `turnoverRate` (amber) + gray dashed historical mean. Below the chart is the 「理解说明 · 价量与筹码逻辑」 block; keep its wording when making unrelated UI edits.
+- The 30MA/60MA toggle button sits in the chart header's top-right; `showMa` is persisted in `useEquityChartStore` (`ficc-equity-chart-v1`) so the paired modal follows it. When off, the button swatches and legend turn gray and both MA series are hidden.
+- `frontend/src/components/PriceVolumePairModal.tsx` is opened from the **配对当前股票价量** button in `EquityDailyChart.tsx`'s Subcharts toolbar (right after ADX), not from the vv% chart. It renders four time-aligned panes with the same visible window as the main chart:股价 K 线 (red-up / green-down, 中国习惯, with latest-price dotted line), 成交量 (red/green bars, latest-volume dotted line), `vv%` (+ hist mean + linked 30MA/60MA), 换手率 (+ hist mean). Closes on Escape or backdrop click. Note `EquityDailyChart` itself uses green-up / red-down (`up green / down red · daily bars only`) — this asymmetry is intentional.
+
+#### Legacy CLI export — `src/vv-momentum.ts` (Excel/JSON only)
+
+Ported from the early `ValueVolume_analyse.py` idea; **not** a trading signal: no backtest, no return prediction, and no 同花顺 chip-distribution data yet. It is no longer imported by `ValueVolumeChart.tsx`.
 
 ```bash
 npm run vv:demo                            # 480 synthetic bars, deterministic
@@ -109,7 +130,7 @@ npm run vv -- 000001 --fqt=0 --refresh      # unadjusted, force network
 npm run vv -- --file=data/raw/equity-daily/600519-fqt1.json --recent=20
 ```
 
-The engine computes `valuePct`, `vvUnit` (old口径), `pushEff = valuePct * 10000 / volume`, `closePos`, then point-in-time z-scores and percentiles from **only the prior 60 sessions**. States are `volume_driven_move / locked_float_push / churning / illiquid_stall / transition / insufficient`; `direction` is separate so a strong-push down day is never called a rally. Score weights are push 40% / closePos 30% / 5-day-return percentile 20% / direction-confirmed amplitude 10%. There is no `verify_vv_momentum.js` yet: validate with the demo run plus a JSON check for finite numbers, descending dates and plausible state counts. `volRatio` is display-only; never rank it — that would double-relative the liquidity state. The A-share collector exposes `turnoverRate`, so liquidity ranking uses it (`liqBasis: 'turnover_rate'`).
+The engine computes `valuePct`, `vvUnit` (the old vv% scale), `pushEff = valuePct * 10000 / volume`, `closePos`, then point-in-time z-scores and percentiles from **only the prior 60 sessions**. States are `volume_driven_move / locked_float_push / churning / illiquid_stall / transition / insufficient`; `direction` is separate so a strong-push down day is never called a rally. Score weights are push 40% / closePos 30% / 5-day-return percentile 20% / direction-confirmed amplitude 10%. There is no `verify_vv_momentum.js` yet: validate with the demo run plus a JSON check for finite numbers, descending dates and plausible state counts. `volRatio` is display-only; never rank it — that would double-relative the liquidity state. The A-share collector exposes `turnoverRate`, so liquidity ranking uses it (`liqBasis: 'turnover_rate'`).
 
 ### 2f-b. Capture weekly hot-search attention
 
@@ -154,7 +175,7 @@ Output: `output/Crypto/btc_distribution.xlsx` (`bands` / `cumulative` / `thresho
 
 ### 2g. Xiaohongshu keyword-heat index (weekly, DataXAPI)
 
-A per-keyword attention observation (黄金 / 白银 / BTC / 半导体 / 英伟达 …), distinct from §2f-b hot-search: it measures how much a *specific keyword* is being discussed on Xiaohongshu over time, not which concepts appear across three platforms' boards. Descriptive only — not a trading signal. The collector and validator exist; the API key is read from `DATAXAPI_API_KEY` and is NOT part of `npm run all` or the Saturday automation (a step is added only once a key is configured).
+A per-keyword attention observation (黄金 / 白银 / BTC / 半导体 / 英伟达 …), distinct from §2f-b hot-search: it measures how much a *specific keyword* is being discussed on Xiaohongshu over time, not which concepts appear across three platforms' boards. Descriptive only — not a trading signal. The collector, validator and frontend page (`#/Stock/xhs_heat`, `frontend/src/pages/XhsHeatPage.tsx`) exist; the API key is read from `DATAXAPI_API_KEY` (or a gitignored local `.env`) and is NOT part of `npm run all` or the Saturday automation (a step is added only once a key is configured). Full data-source / trial / billing / metric framework: `docs/xhs-heat-data-source.md`.
 
 ```bash
 npm run xhs-heat           # fetch this week's two DataXAPI calls per keyword + rebuild payload
@@ -173,7 +194,7 @@ index = round(X² × 10)
 
 **Three mandatory bias corrections (implemented).** (1) `publishCount` is the sum of the PGY daily `notes` field over a fixed 30-day window — **not** the fixed ~20 page-one cards, which would freeze the 0.4 term. DataXAPI documents this field as "这一天和这个词有关的内容数" and warns it is NOT newly published notes (one note may be counted on several days): the payload note says so, and the index is labelled a fixed-calibre head sample, never 全量. (2) Likes/saves/comments are cumulative — the sample is fixed to `sort=latest` and notes are kept only inside the same 30-day window. (3) The sort is fixed in `config.ts` (`XHS_SORT='latest'`), the capture time is recorded, promoted notes are dropped (`ext.is_sponsored`), cards are de-duplicated by note id, and `sampleSize` is recorded. The window, sort and formula are constant across runs.
 
-**Store and output.** One snapshot per ISO week at `data/raw/xhs-heat/<yyyy-Www>.json`: `{ week, capturedAt, source, sort, windowDays, keywords: XhsKeywordSnapshot[] }`. Each keyword snapshot keeps both sources' raw fields (`notes[]` verbatim with `id/title/url/publishedAt/likes/saves/comments/isPromoted`, `publish.points[]` with `date/searchIndex/notes/impressions/views/engagements`, per-call `billing`, and `ok`). A failed/empty source is stored `ok:false` with zero rows — never invented; a failed fetch keeps the last good snapshots intact and still rebuilds the payload. All derived values are recomputed at build time from the raw snapshot, so the window or formula can be edited without re-fetching. Output `output/Stock/xhs_heat.json` carries one self-contained series per keyword (`points` ascending, no cross-keyword ranking field), each point with `index/publishCount/likes/saves/comments/sampleSize/publishDays/lnPublish/lnLikes/lnSaves/lnComments/publishWindow`. `sync-data.mjs` copies it to `public/data/xhs_heat.json`; a frontend page is optional.
+**Store and output.** One snapshot per ISO week at `data/raw/xhs-heat/<yyyy-Www>.json`: `{ week, capturedAt, source, sort, windowDays, keywords: XhsKeywordSnapshot[] }`. Each keyword snapshot keeps both sources' raw fields (`notes[]` verbatim with `id/title/url/publishedAt/likes/saves/comments/isPromoted`, `publish.points[]` with `date/searchIndex/notes/impressions/views/engagements`, per-call `billing`, and `ok`). A failed/empty source is stored `ok:false` with zero rows — never invented; a failed fetch keeps the last good snapshots intact and still rebuilds the payload. All derived values are recomputed at build time from the raw snapshot, so the window or formula can be edited without re-fetching. Output `output/Stock/xhs_heat.json` carries one self-contained series per keyword (`points` ascending, no cross-keyword ranking field), each point with `index/publishCount/likes/saves/comments/sampleSize/publishDays/lnPublish/lnLikes/lnSaves/lnComments/publishWindow`. `sync-data.mjs` copies it to `public/data/xhs_heat.json`; `#/Stock/xhs_heat` renders the weekly index trend, weighted ln-component breakdown and latest-week detail table.
 
 See `references/data_contracts.md` ("Xiaohongshu keyword heat — DataXAPI contract") for exact field shapes.
 
@@ -233,8 +254,8 @@ In the bundled frontend (`frontend/`), JSON payloads are copied into `public/dat
 
 `#/Stock/cn_equity_daily` is the live CN price view. It is **not** a CFTC page and writes no workbook.
 
-- `frontend/src/api/equity.ts` calls the local `/api/equity/daily` shim with a 6-digit `code`; `frontend/src/store/equity-chart.ts` persists chart type, range and 0–3 subcharts in `localStorage` (`ficc-equity-chart-v1`).
-- `frontend/src/components/EquityDailyChart.tsx` renders daily OHLCV + turnover with a **加入收藏** button in the header. It stores a **snapshot of the latest completed bar** (`price / volume / turnoverRate / date`) into the watchlist's default group; it never stores a live quote.
+- `frontend/src/api/equity.ts` calls the local `/api/equity/daily` shim with a 6-digit `code`; `frontend/src/store/equity-chart.ts` persists chart type, range, 0–3 subcharts and `showMa` (vv% 30MA/60MA toggle) in `localStorage` (`ficc-equity-chart-v1`).
+- `frontend/src/components/EquityDailyChart.tsx` renders daily OHLCV + turnover with a **加入收藏** button in the header and a **配对当前股票价量** button at the end of the Subcharts toolbar row (after ADX). It stores a **snapshot of the latest completed bar** (`price / volume / turnoverRate / date`) into the watchlist's default group; it never stores a live quote.
 - `frontend/src/components/WatchlistWidget.tsx` is a bottom-right circle that expands into a `z-[100]` panel. Group create/rename/delete, row move and removal happen **only inside the panel**. Table columns are 名称·代码 / 最新收盘 / 成交量(手) / 换手率 / 日期 / 操作 — deliberately **no real-time change, change % or YTD**. Empty groups show **请新增数据**.
 - `frontend/src/store/watchlist.ts` persists to `localStorage` (`ficc-watchlist-v1`, schema v2), dedupes by stock code, migrates old `secid`/`amount` rows on load, and protects the default group and the last remaining group from deletion.
 - Do not commit `data/raw/equity-daily/` — it is a 10-minute cache, not a dataset. Do not add watchlist rows from the chart into a non-default group; group assignment is a panel-only action.
@@ -262,8 +283,9 @@ Update `config.ts`, `frontend/src/config.ts`, `references/data_contracts.md`, th
 - Price weeks always end on a Friday. Eastmoney labels holiday weeks by the last trading day (often Thursday); normalise those to the week-ending Friday.
 - Price windows end on the last **completed** Friday. Do not include a bar dated in the current, unfinished week.
 - Keep OHLC output in separate `*_prices.xlsx` workbooks; the CFTC workbooks remain immutable in schema.
-- A-share daily volume is always **手** and `turnoverRate` (f61) is a percentage. The VV engine uses `turnoverRate` as its liquidity basis; only legacy caches without that field fall back to raw volume.
-- VV rolling statistics must use only rows strictly before `t`. Never compute `ampZ`, `pushRank` or `liqRank` from the full sample — that would introduce look-ahead and invalidate the "one standard deviation = normal K" interpretation.
+- A-share daily volume is always **手** and `turnoverRate` (f61) is a percentage. The legacy VV engine uses `turnoverRate` as its liquidity basis; only legacy caches without that field fall back to raw volume.
+- `vv%` is `volume / valuePct / 10000` (万手 / 事实波动率, four significant digits), **not** `(H−L)/C × 100%` — that is `value%`. Do not reintroduce 3M/6M/1Y means, ratios, quadrants or momentum score into the live chart; the user deliberately simplified it to `vv%` + `换手率`. The "回归" in the source notes means mean reversion of `vv%` toward its long-run historical mean, not a regression equation.
+- `vvHistMean` / `turnoverHistMean` must use only rows strictly before `t` (up to `histDays = 750`), while `ma30` / `ma60` include `t`. Legacy VV rolling statistics must also use only rows strictly before `t`. Never compute `ampZ`, `pushRank` or `liqRank` from the full sample — that would introduce look-ahead and invalidate the "one standard deviation = normal K" interpretation.
 - Watchlist entries are daily snapshots, not live quotes. Never refresh them from `/api/equity/*` once stored, and never show 涨跌幅 / 年初至今 columns.
 - CFTC and price dates are **different by design**: a report dated Tuesday refers to a Tuesday snapshot, while a price bar ends on that week's Friday. The automation runs Saturday 09:00 so both sources are complete before refresh. Do not "fix" this by rewriting one date to the other; mappings belong in the display layer only.
 - BTC positioning ratios must be long/short levels or net % of open interest — never a week-over-week percentage change of a net position that can cross zero. Exchange snapshots are attached only from the same or an earlier ISO week; never attach a future snapshot to an older report.
@@ -278,6 +300,8 @@ Update `config.ts`, `frontend/src/config.ts`, `references/data_contracts.md`, th
 - **Numeric columns**: CFTC writes all fields as text. Skip conversion and Excel sorting/aggregation breaks.
 - **A-share schema drift**: cache reads require `rows[0].turnoverRate`; old amount/amplitude files silently expire and refetch. Do not reintroduce a search API in the request path — a 6-digit code is the only accepted input.
 - **Double-relative liquidity**: `volRatio` is already `volume / median60`. Taking a percentile of that ratio makes the state drift; rank raw `volume` or real `turnoverRate` instead.
+- **vv% direction and naming**: `vv%` is a *万手 / 振幅* ratio, so **smaller = higher push efficiency**; "越大效率越高" would require the inverse (`pushEff`). Never relabel it as an amplitude rate or mix the `/1000` prototype scaling into the engine — the divisor is `10000`.
+- **Two red/green conventions**: `EquityDailyChart` is green-up / red-down (`up green / down red · daily bars only`), while `PriceVolumePairModal` is red-up / green-down (中国习惯). This is deliberate; do not blindly unify them.
 - **Local proxy 502**: in this environment `HTTP_PROXY/HTTPS_PROXY=http://127.0.0.1:10017` intermittently breaks Git (`CONNECT tunnel failed 502`, schannel handshake failure) while `curl` still works. Run git network commands as `env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy git ...`.
 - **Credential hygiene**: never commit `同花顺IFind_skills.txt` or any token file. Keys were redacted in place and `*IFind*skills*.txt`, `.workbuddy/memory/` and `data/raw/equity-daily/` are gitignored. Check `git diff --cached` for `eyJ...` before any push. The planned Xiaohongshu data-API key must likewise be an env var and gitignored.
 - **Xiaohongshu heat must not be fabricated**: §2g is live but key-gated. With no `DATAXAPI_API_KEY`, `npm run xhs-heat` skips the fetch and rebuilds from stored snapshots only; never hand-fill a payload or invent index numbers. `发文` is never the fixed page-one note count (it is the PGY 30-day daily-content sum, itself an approximate related-content measure, not new posts); likes/saves/comments are cumulative and must be window-filtered; the sort order defines the sample. Do not add the collector to `npm run all` or the Saturday automation until a key is configured.
@@ -286,7 +310,7 @@ Update `config.ts`, `frontend/src/config.ts`, `references/data_contracts.md`, th
 
 ### references/
 
-- `data_contracts.md` — exact contract names, report timing, field groups, output payload schemas, A-share daily contract, VV momentum payload, hot-search weekly attention contract, Xiaohongshu keyword-heat DataXAPI contract and watchlist state.
+- `data_contracts.md` — exact contract names, report timing, field groups, output payload schemas, A-share daily contract, live vv% / turnover price–volume regime contract, legacy VV momentum payload, hot-search weekly attention contract, Xiaohongshu keyword-heat DataXAPI contract and watchlist state.
 
 ### scripts/
 

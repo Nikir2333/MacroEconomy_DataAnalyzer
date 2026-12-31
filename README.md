@@ -44,9 +44,9 @@ A separate **monthly, long-cycle** dataset under `Stock`, built to watch turning
 - **Files**: a single workbook `output/Stock/hk_m2.xlsx` (sheets `All` / `hsi` / `m2`) plus `output/Stock/hk_m2.json`. Local store `data/hk-m2-store.json`, raw responses cached under `data/raw/hk-m2/`.
 - **Validation**: `node .workbuddy/skills/macro-data-analyzer/scripts/verify_hk_m2.js` checks sheets, month-descending order, numeric types, JSON/Excel consistency, and the derived-column identities.
 
-## Value–Volume momentum (stock, stage 1)
+## Value–Volume momentum (stock, stage 1 — legacy CLI export)
 
-A point-in-time calculation engine for the "chip distribution + incomplete liquidity equilibrium" framework, ported from an early `ValueVolume_analyse.py` idea. It measures how much price movement a given amount of money can push, then classifies each session into a chip/liquidity state. It is **descriptive, not a trading signal**: there is no backtest, no return prediction, and no real chip-distribution data yet. Stage 2 (同花顺筹码分布: 获利比例 / 平均成本 / 90% 集中度) is deliberately not wired in. The engine runs in Node for Excel/JSON export and is imported directly by `frontend/src/components/ValueVolumeChart.tsx`, which renders a four-pane chart below the A股日线 page from the same on-demand daily payload.
+A point-in-time calculation engine for the "chip distribution + incomplete liquidity equilibrium" framework, ported from an early `ValueVolume_analyse.py` idea. It measures how much price movement a given amount of money can push, then classifies each session into a chip/liquidity state. It is **descriptive, not a trading signal**: there is no backtest, no return prediction, and no real chip-distribution data yet. Stage 2 (同花顺筹码分布: 获利比例 / 平均成本 / 90% 集中度) is deliberately not wired in. The engine runs in Node for Excel/JSON export only; the browser's 价量分析 chart uses the simplified `src/price-volume-regime.ts` engine documented below.
 
 ### Formulas and decision rules
 
@@ -79,7 +79,7 @@ npm run vv -- 301071 --window=120 --z=1.5
 ### Output
 
 - `output/Stock/vv_momentum.xlsx` — sheets `All` (all rows, newest first), `signals` (non-transition states), `baseline` (full-sample describe for reference only), `legend` (quadrant meanings, weights, thresholds).
-- `output/Stock/vv_momentum.json` — static payload `{ title, updatedAt, source, params, columns, rows, baseline, stateCounts, signalCounts, legend }`. Rows are date-descending; every derived value is computed in Node. The browser chart does **not** read this file: it imports `buildVVAnalysis` from `src/vv-momentum.ts` and recomputes from the queried daily bars, so any A-share code works without running the CLI first.
+- `output/Stock/vv_momentum.json` — static payload `{ title, updatedAt, source, params, columns, rows, baseline, stateCounts, signalCounts, legend }`. Rows are date-descending; every derived value is computed in Node. The browser chart does **not** read this file — `frontend/src/components/ValueVolumeChart.tsx` now uses `src/price-volume-regime.ts` on the queried daily bars instead.
 
 ## A股日线 (Stock, on-demand)
 
@@ -101,6 +101,15 @@ npm run equity:app                             # 直接启动前端 dev server
 `0` = 不复权, `1` = 前复权, `2` = 后复权.
 
 The frontend shim exposes `/api/equity/daily?code=<6-digit>&fqt=...`; it is **local-development only**. Production pages should pre-generate static payloads instead. The chart header's **加入收藏** button stores the latest completed bar into the watchlist (`localStorage`, `ficc-watchlist-v1`, schema v2); the floating panel groups are snapshot-based and deliberately exclude real-time change, change % and YTD.
+
+### 价量分析图表（vv% 与换手率）
+
+`frontend/src/components/ValueVolumeChart.tsx` renders only two indicators below the Daily Price panel, computed point-in-time by `src/price-volume-regime.ts` (`buildPriceVolumeRegime`) directly from the queried daily bars:
+
+- `value% = (high − low) / close` — 当日事实波动率（小数，`high`/`low` 先与开收价取极值）。
+- `vv% = round4Sig(volume / valuePct / 10000)` — 成交万手数 ÷ 事实波动率，四舍五入取四位有效数字。数值越小 = 越少成交即可推动同样波动 = 资金推动效率越高、利于收集筹码；数值越大 = 推动同样波动需要更多成交、利于散播筹码。与旧引擎的 `vvUnit` 同尺度，等于 `pushEff` 的倒数（取整前）。
+- 灰色虚线为截至前一日、最长 750 个有效交易日的历史均值（point-in-time，无前视）；`vv%` 另可切换青色 30MA / 绿色 60MA 虚线（含当日滚动均值，`showMa` 持久化在 `ficc-equity-chart-v1`）。第二格为换手率及其历史均值。
+- Daily Price 工具栏 Subcharts 行（ADX 右侧）的 **配对当前股票价量** 按钮打开 `frontend/src/components/PriceVolumePairModal.tsx`：股价 K 线（红涨绿跌）、成交量、vv%、换手率四窗格共享时间轴，与主图 `range` 同步。
 
 ## BTC weekly positioning observation (Crypto)
 
@@ -144,8 +153,8 @@ A separate weekly Stock observation that tracks how much a specific investment k
 - **Source**: DataXAPI, two calls per keyword, no pagination. `xiaohongshu.notes.search` (one fixed-sort first page, $0.02) supplies per-note likes / saves / comments and the sponsored flag; `xiaohongshu.pgy.keywords.history` ($0.04) supplies the platform's daily related-content count so 发文 is a real, time-varying figure rather than the fixed page-one note count. About $0.30/week for 5 keywords.
 - **Formula**: `X = ln(发文+1)×0.4 + ln(赞+1)×0.2 + ln(藏+1)×0.2 + ln(评+1)×0.2`, `index = round(X²×10)` (中科网联, unchanged).
 - **Fixed sample**: `sort=latest`, 30-day window, promoted notes dropped, cards deduped by note id. The payload note records the caveat that PGY `notes` is related-content count (one note may be counted on several days), not newly published posts. One self-contained series per keyword; no cross-keyword ranking.
-- **Key**: set `DATAXAPI_API_KEY` in the environment. Never commit it. Without a key the CLI skips the fetch and rebuilds from stored snapshots only.
-- **Files**: snapshots `data/raw/xhs-heat/<yyyy-Www>.json` (gitignored), output `output/Stock/xhs_heat.json`, synced to `public/data/xhs_heat.json` by `npm run sync`. No Excel workbook, no frontend page yet.
+- **Key**: set `DATAXAPI_API_KEY` in the environment or in a local gitignored `.env` file (the collector reads `.env` automatically when the variable is unset). Never commit it. Without a key the CLI skips the fetch and rebuilds from stored snapshots only. See `docs/xhs-heat-data-source.md` for the full data-source, trial/billing and statistical framework.
+- **Files**: snapshots `data/raw/xhs-heat/<yyyy-Www>.json` (gitignored), output `output/Stock/xhs_heat.json`, synced to `public/data/xhs_heat.json` by `npm run sync`. No Excel workbook. Frontend page `#/Stock/xhs_heat` (`frontend/src/pages/XhsHeatPage.tsx`) renders the weekly index trend, weighted ln-component breakdown and latest-week detail table.
 
 ```bash
 npm run xhs-heat                       # fetch + rebuild (needs the key)

@@ -136,7 +136,7 @@ Fetch it directly from the served `output/` directory (or its `public/data/` cop
 1. Dividend thermometer inputs and the reconstructed CDHI signal (below).
 2. HSI / Hong Kong M2 monthly long-cycle join (below).
 3. A-share daily OHLCV, query-driven and API-served (below).
-4. Value–Volume momentum, a point-in-time derivation from A-share daily bars with a browser chart below the A股日线 panel (below).
+4. Price–volume regime (`vv%` + `换手率`), a point-in-time derivation from A-share daily bars rendered below the A股日线 panel (below), plus the legacy Value–Volume momentum CLI export engine (below).
 
 The **US equity** sub-market is the remaining milestone. No US source, symbol map or collector exists yet; do not assume the CFTC schema applies. Decide the category model (`Stock` with a `market` key vs. a separate category) and validate a working endpoint before touching `config.ts`. `Crypto` remains an empty placeholder.
 
@@ -252,18 +252,38 @@ A sixth, query-driven collector. It writes **no workbook** and is not part of `n
 - Payload (`EquityDailyPayload`): `{ code, name, adjust: 'none'|'qfq'|'hfq', fqt: 0|1|2, volumeUnit: '手', updatedAt, fetchedMs, source: 'network'|'cache', rows }`.
 - Frontend shim: `frontend/scripts/equity-server.mjs` exposes `GET /api/equity/daily?code=<6-digit>&fqt=...`. It is **local-development only**; do not treat it as a production API or add more routes for static datasets.
 
-## Value–Volume momentum payload (Stock, stage 1)
+## Price–volume regime (Stock, live A股日线 chart)
 
-A derivation from the A-share daily bars above. It is descriptive, not a trading signal; no backtest, no return prediction, and no 同花顺 chip data yet. The browser chart reuses the same engine function (`buildVVAnalysis`) on the queried daily payload; it does not read the static JSON file.
+A minimal, point-in-time derivation from the A-share daily bars above. It is descriptive, not a trading signal and **not** a regression; no backtest, no return prediction, and no 同花顺 chip data. The browser chart computes it directly from the queried daily payload — no static JSON file and no new data source.
+
+- Source of truth: `src/price-volume-regime.ts`, `buildPriceVolumeRegime(bars: PVBar[], options?: Partial<PVParams>): PVRow[]`, default `DEFAULT_PV_PARAMS = { histDays: 750 }`. Inputs are `EquityDailyBar[]` (sorted/deduped by date inside `validBars()`); output is date-**ascending**.
+- `PVBar`: `date, open, high, low, close, volume` (手), `turnoverRate?` (%). `validBars()` clamps `high = max(h, o, c)` and `low = min(l, o, c)`.
+- `PVRow`: `{ date, close, volume, valuePct, vvPct, ma30, ma60, turnoverRate, vvHistMean, turnoverHistMean }`.
+- Formulas:
+  - `valuePct = (high - low) / close` (小数，事实波动率 `value%`)；`null` when `high === low`.
+  - **`vvPct = round4Sig(volume / valuePct / 10000)`** — 成交万手数 ÷ 事实波动率，四舍五入保留四位有效数字 (`round4Sig`); `null` when `valuePct === null`. This is the `vv%` 折线: **smaller = fewer 万手 needed per unit of range = stronger price-push efficiency / easier chip accumulation; larger = more volume required = distribution pressure**. It equals legacy `vvUnit` and the inverse of `pushEff` (before rounding).
+  - `ma30` / `ma60` = rolling mean of `vvPct` over the last 30 / 60 valid sessions **including `t`**.
+  - `vvHistMean` / `turnoverHistMean` = mean of `vvPct` / `turnoverRate` over the **up to `histDays = 750` valid sessions strictly before `t`** (point-in-time, no look-ahead). Null when no prior sample exists.
+  - `turnoverRate` is passed through (`>` 0 only); `null` when absent.
+- Frontend contract:
+  - `frontend/src/components/ValueVolumeChart.tsx` — two stacked panes sharing one time axis and the main chart's `range` (1Y/3Y/5Y): pane 0 `vv%` (blue `#2563eb`) + gray dashed `vvHistMean` + optional cyan `#06b6d4` dashed `ma30` and green `#16a34a` dashed `ma60`; pane 1 `turnoverRate` (amber `#d97706`) + gray dashed `turnoverHistMean`. Header badges show `vv%` (four significant digits) and `turnoverRate`; header toggle controls `showMa` (default on, off = gray button/legend + hidden MA series); chart height 380; below the chart is the 「理解说明 · 价量与筹码逻辑」 block.
+  - `frontend/src/store/equity-chart.ts` — `showMa` and `setShowMa` are persisted in `localStorage` (`ficc-equity-chart-v1`) alongside chartType / range / indicators, so the paired modal stays in sync.
+  - `frontend/src/components/PriceVolumePairModal.tsx` — mounted from the **配对当前股票价量** button at the end of `EquityDailyChart.tsx`'s Subcharts toolbar (right of ADX), not from the vv% chart. Four panes share one time axis and the visible `range` window: (0) 股价 K 线 (中国习惯 red-up `#ef4444` / green-down `#16a34a`, plus dotted latest-price line), (1) 成交量 (red/green bars, dotted latest-volume line), (2) `vv%` (+ hist mean + linked 30MA/60MA), (3) 换手率 (+ hist mean). Escape or backdrop closes it. `EquityDailyChart`'s own candles stay green-up / red-down (`up green / down red · daily bars only`).
+  - Do not reintroduce 3M/6M/1Y means, ratios, prior-down intensity, quadrant strip, momentum score or a turnover overlay toggle into `ValueVolumeChart`; the user explicitly reduced it to `vv%` + `换手率`.
+- Validation: `npm run build`, `npm --prefix frontend run typecheck`, `npm --prefix frontend run build`. Spot check with `data/raw/equity-daily/301100-fqt1.json` (gitignored cache): latest `vv% 23.41`, `ma30 34.51`, `ma60 40.10`, `vvHistMean 53.64`, `turnoverRate 1.11%`.
+
+## Value–Volume momentum payload (Stock, stage 1 — legacy CLI export)
+
+A derivation from the A-share daily bars above, retained for Excel/JSON export (`npm run vv`, `npm run vv:demo`). It is descriptive, not a trading signal; no backtest, no return prediction, and no 同花顺 chip data yet. **The browser chart no longer imports `buildVVAnalysis`** — `frontend/src/components/ValueVolumeChart.tsx` now uses `src/price-volume-regime.ts` (above).
 
 - Entry points: `npm run vv:demo` (deterministic 480 synthetic bars) and `npm run vv -- <6-digit-code> [--fqt=0|1|2] [--refresh] [--file=<json>] [--window=60] [--min-periods=20] [--z=1] [--ret-window=5] [--recent=N]`.
-- Source of truth: `src/vv-momentum.ts` (pure engine) and `src/vv-momentum-export.ts` (Excel + JSON). `vvUnit = volume / valuePct / 10000` is retained only for reconciling the old Python workbook; the core metric is `pushEff = valuePct * 10000 / volume`.
+- Source of truth: `src/vv-momentum.ts` (pure engine) and `src/vv-momentum-export.ts` (Excel + JSON). `vvUnit = volume / valuePct / 10000` is the **same scale as the live `vv%`** (kept for the old Python workbook); the legacy core metric is `pushEff = valuePct * 10000 / volume = 1 / vvUnit`.
 - Point-in-time rule: every statistic for row `t` is computed from rows **strictly before `t`** with `window = 60` by default. `ampZ`, `pushRank`, `liqRank` must never use the full sample. `baseline` in the payload is the full-sample `describe()` shown for reference only — it is not used for any judgement.
 - Liquidity basis: `turnoverRate` when a source provides it, otherwise raw `volume` (手). `volRatio = volume / median60(volume)` is output for eyeballing but **must not** be ranked — ranking an already-relative quantity causes state drift.
 - Quadrants: `volume_driven_move`, `locked_float_push`, `churning`, `illiquid_stall`, `transition`, `insufficient`. `direction` (`up` / `down` / `flat`) is a separate field so a strong-push down day is not mislabelled as a rally.
 - Score: `push 40% + closePos 30% + 5-day-return percentile 20% + direction-confirmed amplitude 10%`; missing inputs score 0.5. Signals: `>=70` strong (requires push ≠ weak), `>=55` watch, `>=40` neutral, else weak.
 - Workbook: `output/Stock/vv_momentum.xlsx`, sheets `All` / `signals` / `baseline` / `legend`. The `legend` sheet records the quadrant meanings, weights and thresholds actually used.
-- JSON: `output/Stock/vv_momentum.json` = `{ title, updatedAt, source, params, columns, rows, baseline, stateCounts, signalCounts, legend }`. Rows are date-**descending** (newest first); every derived value is precomputed in Node. The React view (`frontend/src/components/ValueVolumeChart.tsx`) imports `buildVVAnalysis` and recomputes from the live A-share payload, so any code works without a CLI run. There is no dedicated validator yet — check the demo run plus finite numbers, descending dates and plausible state counts.
+- JSON: `output/Stock/vv_momentum.json` = `{ title, updatedAt, source, params, columns, rows, baseline, stateCounts, signalCounts, legend }`. Rows are date-**descending** (newest first); every derived value is precomputed in Node. There is no dedicated validator yet — check the demo run plus finite numbers, descending dates and plausible state counts.
 
 ## Hot-search weekly attention (Stock, observation only)
 

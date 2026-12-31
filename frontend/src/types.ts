@@ -300,3 +300,41 @@ export interface GlobalHeatPayload {
   series: GlobalHeatSeries[];
   note: string;
 }
+
+// ---- Weekly Xiaohongshu keyword-heat index (DataXAPI, observation only) ----
+
+export interface XhsPoint {
+  week: string;
+  date: string;
+  index: number;
+  publishCount: number;
+  likes: number;
+  saves: number;
+  comments: number;
+  sampleSize: number;
+  publishDays: number;
+  lnPublish: number;
+  lnLikes: number;
+  lnSaves: number;
+  lnComments: number;
+  publishWindow: { from: string; to: string };
+}
+
+export interface XhsSeries {
+  label: string;
+  query: string;
+  ok: boolean;
+  points: XhsPoint[];
+}
+
+export interface XhsPayload {
+  title: string;
+  updatedAt: string;
+  source: string;
+  sourceUrl: string;
+  note: string;
+  windowDays: number;
+  sort: string;
+  formula: string;
+  keywords: XhsSeries[];
+}

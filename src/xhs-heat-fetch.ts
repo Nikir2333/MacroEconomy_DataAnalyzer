@@ -19,6 +19,8 @@
 
 import { execFileSync } from 'child_process';
 import { randomUUID } from 'crypto';
+import fs from 'fs';
+import path from 'path';
 import {
   XHS_KEYWORDS,
   XHS_SEARCH_ENDPOINT,
@@ -30,6 +32,34 @@ import {
 import type { XhsKeywordSnapshot, XhsNote, XhsPublishPoint } from './types';
 
 const KEY_ENV = 'DATAXAPI_API_KEY';
+
+/**
+ * Load DATAXAPI_API_KEY from a local, gitignored `.env` when it is not already
+ * in the process environment. Only this one variable is read; the value is
+ * never logged. Tolerates spaces around `=` and optional surrounding quotes.
+ */
+function loadLocalKey(): void {
+  if (process.env[KEY_ENV]) return;
+  const envFile = path.resolve(process.cwd(), '.env');
+  if (!fs.existsSync(envFile)) return;
+  for (const raw of fs.readFileSync(envFile, 'utf8').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const eq = line.indexOf('=');
+    if (eq < 0 || line.slice(0, eq).trim() !== KEY_ENV) continue;
+    let value = line.slice(eq + 1).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    if (value) process.env[KEY_ENV] = value;
+    break;
+  }
+}
+loadLocalKey();
+
 // One page of notes.search is $0.02; one keywords.history is $0.04. Cap each
 // call slightly above its documented price so a price change cannot overspend.
 const MAX_PRICE_SEARCH = '0.03';
